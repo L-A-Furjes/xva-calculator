@@ -1,4 +1,5 @@
 # Streamlit Community Cloud and local UI. See pyproject.toml for version bounds.
+# Install both packages for standalone scripts. The app tracks the checked-out sources.
 .[ui]
 numpy==2.4.6
 scipy==1.17.1

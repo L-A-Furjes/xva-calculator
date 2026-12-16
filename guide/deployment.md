@@ -33,6 +33,8 @@ streamlit run xva_app/app.py
 
 This repair assumes that the runtime dependencies have already been installed. For a fresh environment use the full installation above.
 
+The Streamlit entry point locates the checkout from its own file. This keeps both the pricing engine and the interface on the deployed revision after a source-only update, even if an earlier wheel remains installed. Reinstall the package after a pull before running standalone scripts or notebooks. When dependencies change, update the runtime pins and verify a clean installation.
+
 [requirements.txt](../requirements.txt) installs the local project with UI support and pins the direct runtime libraries. [pyproject.toml](../pyproject.toml) defines package metadata, version bounds, static assets and separate test and browser extras. There is no QuantLib, browser or Excel installation requirement at runtime. Runtime pins do not freeze every transitive wheel.
 
 Streamlit reads [.streamlit/config.toml](../.streamlit/config.toml) relative to the project root. Local font files are served from `xva_app/static`. Only publishable assets belong in that directory. The [configuration reference](https://docs.streamlit.io/develop/api-reference/configuration/config.toml) and [release notes](https://docs.streamlit.io/develop/quick-reference/release-notes) are the upgrade references for the pinned Streamlit version.

@@ -1,6 +1,14 @@
 """Run with streamlit run xva_app/app.py."""
 
+import sys
+from pathlib import Path
+
 import streamlit as st
+
+# The CLI adds the script directory to the import path. Put its parent there
+# too so both packages follow the checkout when an installed wheel is older.
+if (checkout := str(Path(__file__).resolve().parents[1])) not in sys.path:
+    sys.path.insert(0, checkout)
 
 from xva_app.design import ASSETS, footer, inject
 from xva_app.shell import shell

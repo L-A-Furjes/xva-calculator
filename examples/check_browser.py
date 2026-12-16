@@ -43,6 +43,7 @@ def local_server(*, allow_files: bool = False) -> Iterator[str]:
     server = subprocess.Popen(
         [
             sys.executable,
+            "-I",
             "-m",
             "streamlit",
             "run",

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
@@ -20,6 +22,24 @@ from xva_core.engine.valuation import value
 from xva_core.risk import GREEKS, STRESSES
 
 APP = Path(__file__).resolve().parents[1] / "xva_app" / "app.py"
+
+
+def test_entry_point_uses_the_deployed_sources_across_reruns(tmp_path: Path) -> None:
+    """Start outside the checkout with an isolated interpreter, as for the console launcher."""
+    check = """
+import runpy
+import sys
+from pathlib import Path
+
+script = Path(sys.argv[1])
+root = script.parents[1]
+for _ in range(2):
+    runpy.run_path(str(script))
+    for name in ("xva_app", "xva_core"):
+        assert Path(sys.modules[name].__file__).resolve().parent == root / name
+    assert sys.path.count(str(root)) == 1
+"""
+    subprocess.run([sys.executable, "-I", "-c", check, str(APP)], check=True, cwd=tmp_path)
 
 
 def launch() -> AppTest:
