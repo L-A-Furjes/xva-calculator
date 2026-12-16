@@ -82,7 +82,11 @@ def _demo() -> Workspace:
 
 
 def current() -> Workspace:
-    if "desk" not in st.session_state:
+    if not isinstance(st.session_state.get("desk"), Workspace):
+        if "desk" in st.session_state:
+            # The app was updated while this session was open.
+            st.session_state.clear()
+            st.session_state["notice"] = "The app was updated and the demo portfolio reloaded."
         with st.spinner("Valuing the cross-asset portfolio…"):
             st.session_state["desk"] = _demo()
     return st.session_state["desk"]

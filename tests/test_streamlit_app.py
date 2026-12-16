@@ -6,6 +6,7 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
+from shutil import copytree, ignore_patterns
 from unittest.mock import patch
 
 import pytest
@@ -40,6 +41,42 @@ for _ in range(2):
     assert sys.path.count(str(root)) == 1
 """
     subprocess.run([sys.executable, "-I", "-c", check, str(APP)], check=True, cwd=tmp_path)
+
+
+def test_update_under_a_running_process_reaches_every_session(tmp_path: Path) -> None:
+    """Replace the files between two runs, as a hosted deployment does."""
+    for name in ("xva_app", "xva_core"):
+        copytree(APP.parents[1] / name, tmp_path / name, ignore=ignore_patterns("__pycache__"))
+    check = """
+import sys
+from pathlib import Path
+from streamlit.testing.v1 import AppTest
+
+root = Path(sys.argv[1])
+
+def edit(name, old, new):
+    source = (root / name).read_text(encoding="utf-8")
+    assert source.count(old) == 1
+    (root / name).write_text(source.replace(old, new), encoding="utf-8")
+
+def start():
+    return AppTest.from_file(str(root / "xva_app" / "app.py"), default_timeout=60).run()
+
+def notional(session):
+    assert not session.exception, [e.message for e in session.exception]
+    return session.session_state["desk"].deal.trade.notional
+
+opened = start()
+assert notional(opened) == 50e6
+edit("xva_core/portfolios.py", '"USD", 50e6, 5.0', '"USD", 40e6, 5.0')
+edit("xva_app/state.py", "def navigate(", "def added() -> None: ...\\n\\n\\ndef navigate(")
+edit("xva_app/tour.py", "import Workspace, navigate", "import Workspace, added, navigate")
+assert notional(start()) == 40e6
+assert notional(opened.run()) == 40e6
+assert "app was updated" in opened.toast[0].value
+assert notional(opened.run()) == 40e6 and not opened.toast
+"""
+    subprocess.run([sys.executable, "-I", "-B", "-c", check, str(tmp_path)], check=True)
 
 
 def launch() -> AppTest:
