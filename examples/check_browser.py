@@ -102,6 +102,39 @@ def inspect(page: Page, folder: Path | None) -> None:
         print(f"{name} checked at {len(SIZES)} viewport sizes", flush=True)
 
 
+def check_touch(page: Page) -> None:
+    """Check that the persistent touch toolbar leaves chart values visible."""
+    page.locator(".x-footer").wait_for()
+    page.evaluate("document.fonts.ready")
+    for panel in ("overview-profile", "overview-bridge"):
+        chart = page.locator(f".st-key-panel-{panel} .js-plotly-plot").first
+        chart.locator(".modebar-btn").first.wait_for()
+        chart.scroll_into_view_if_needed()
+        clear = chart.evaluate(
+            """plot => {
+                const frame = plot.closest(".stElementContainer");
+                const region = frame.getBoundingClientRect();
+                const tools = plot.querySelector(".modebar").getBoundingClientRect();
+                const canvas = plot.getBoundingClientRect();
+                return tools.top >= region.top - 1 && tools.bottom <= canvas.top + 1
+                    && canvas.bottom <= region.bottom + 1 && frame.scrollWidth <= frame.clientWidth + 1;
+            }"""
+        )
+        if not clear:
+            raise AssertionError(f"Clipped plot or overlapping touch controls in {panel}")
+    profile = page.locator(".st-key-panel-overview-profile")
+    expand = profile.locator('[data-title="Fullscreen"]')
+    expand.tap()
+    profile.locator('[data-title="Close fullscreen"]').tap()
+    expand.wait_for()
+    link = page.locator(".x-footer a")
+    link.evaluate("a => a.scrollIntoView({block: 'end', behavior: 'instant'})")
+    page.locator('[data-testid="stMain"]').evaluate("m => m.scrollTop = m.scrollHeight")
+    if link.evaluate("a => innerHeight - a.getBoundingClientRect().bottom") < 48:
+        raise AssertionError("Project link too close to the hosted app controls")
+    print("Touch chart controls, fullscreen and footer checked.", flush=True)
+
+
 def exercise(page: Page) -> bytes:
     """Download a synthetic valuation, book the proposed trade and restore the book."""
     from io import BytesIO
@@ -223,21 +256,35 @@ def main() -> None:
         errors = []
         try:
             page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="en-US")
-            page.set_default_timeout(60_000)
-            page.on("pageerror", lambda error: errors.append(str(error)))
             origins = [url]
-            page.route(
-                "**/*",
-                lambda route: (
-                    route.continue_()
-                    if route.request.url.startswith((*origins, "data:", "blob:"))
-                    else route.abort()
-                ),
-            )
+
+            def restrict_to_local(target: Page) -> None:
+                target.route(
+                    "**/*",
+                    lambda route: (
+                        route.continue_()
+                        if route.request.url.startswith((*origins, "data:", "blob:"))
+                        else route.abort()
+                    ),
+                )
+                target.on("pageerror", lambda error: errors.append(str(error)))
+                target.set_default_timeout(60_000)
+
+            restrict_to_local(page)
             page.goto(url)
             page.get_by_text("Synthetic Demo", exact=True).first.wait_for()
             inspect(page, args.screenshots)
             if args.exercise:
+                touch = browser.new_page(
+                    viewport={"width": 390, "height": 844},
+                    is_mobile=True,
+                    has_touch=True,
+                    locale="en-US",
+                )
+                restrict_to_local(touch)
+                touch.goto(url)
+                check_touch(touch)
+                touch.close()
                 positions = exercise(page)
                 with local_server(allow_files=True) as private_url:
                     origins.append(private_url)

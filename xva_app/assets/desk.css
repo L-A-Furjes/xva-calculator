@@ -139,7 +139,8 @@ body, button, input, select {
 .x-deal span { font-size:12px; color:var(--x-muted); }
 .x-footer {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
-  color:var(--x-muted); border-top:var(--x-hair); margin:8px 0 0; padding-top:13px;
+  color:var(--x-muted); border-top:var(--x-hair); margin:8px 0 0;
+  padding:13px 0 32px; /* Leave the project link above the hosted app controls. */
   font:400 11.5px/1.6 var(--x-ui);
 }
 .x-footer a { color:var(--x-muted)!important; text-decoration:none; }
@@ -352,6 +353,27 @@ button[kind^=primary]:focus-visible,.x-scroll:focus-visible { outline:2px solid 
   .st-key-panel-deal-breakdown .x-table td {padding-block:11px;}
 }
 
+
+/* Touch browsers keep the chart tools visible. Reserve a row above the data. */
+@media (hover: none), (pointer: coarse) {
+  .stElementContainer:has(.js-plotly-plot .modebar) {
+    box-sizing: content-box;
+    padding-top: 36px;
+  }
+  .js-plotly-plot:has(.modebar) { overflow: visible !important; }
+  .js-plotly-plot .modebar-container { transform: translateY(-36px); }
+  .js-plotly-plot .modebar .modebar-btn {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .js-plotly-plot .modebar .modebar-btn svg { top: 0; }
+  .js-plotly-plot .modebar .modebar-btn path { fill: var(--x-muted) !important; }
+  .js-plotly-plot .modebar .modebar-btn.active path { fill: var(--x-teal) !important; }
+}
 
 /* Keep the equations legible in a narrow method panel. KaTeX retains MathML. */
 @media (max-width:430px) {

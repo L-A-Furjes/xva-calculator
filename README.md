@@ -122,7 +122,7 @@ python examples/check_numerics.py --runs 16
 python examples/benchmark.py --paths 2048 --repeat 5 --full
 ```
 
-The initial validation suite passed 350 tests on Python 3.11, 3.12 and 3.13 with **98.01% core coverage including branches**. The release suite adds four file-access cases and passed **354 tests** on Python 3.11. Comparisons include QuantLib conditional bonds and a swap, analytic option prices, independent covariance quadrature, future-path perturbation, a cash and margin ledger, and Basel examples. These are local results. [Detailed measurements and sampling error](guide/validation.md).
+The [xVA 2.0 release checks](https://github.com/L-A-Furjes/xva-calculator/actions/runs/49773450581) passed **354 tests** on each of Python 3.11, 3.12 and 3.13 on Linux, with **98.01% core coverage including branches**. Comparisons include QuantLib conditional bonds and a swap, analytic option prices, independent covariance quadrature, future-path perturbation, a cash and margin ledger, and Basel examples. See [replication, sampling error and browser checks](guide/validation.md).
 
 On macOS arm64, CPython 3.11.15, NumPy 2.4.6 and SciPy 1.17.1, the 2,048-path case with 926 state dates took a median **0.195 s** for one portfolio and **0.247 s** for a three-book ticket over five warm repetitions. These figures exclude imports and UI rendering. For sensitivity review, use multiple seeds and larger runs. The 99th percentile is sparse at the demo size.
 

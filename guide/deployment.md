@@ -1,6 +1,6 @@
 # Run, verify and roll back
 
-Version 2 retains the repository [L-A-Furjes/xva-calculator](https://github.com/L-A-Furjes/xva-calculator) and entry point `xva_app/app.py`. The following is an operator procedure for a future release. It does not publish an application.
+The [public xVA 2.0 demo](https://xva-calculator.streamlit.app/) runs on Streamlit Community Cloud from `main` in [L-A-Furjes/xva-calculator](https://github.com/L-A-Furjes/xva-calculator). The entry point is `xva_app/app.py`. The release check on 16 December 2026 confirmed Python 3.13 and Streamlit 1.68.0 on Linux. Use this guide to run the application locally, update the existing deployment or recover a previous release.
 
 ## Local installation
 

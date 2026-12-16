@@ -1,6 +1,6 @@
 # Validation and reproducibility
 
-These are local measurements for version 2.0.0. The suite includes the optional QuantLib comparisons. The browser, workbook recalculation and print checks below are separate exercises. No hosted CI or production run is implied.
+Version 2.0.0 was checked locally, on GitHub Actions and through the [public demo](https://xva-calculator.streamlit.app/). The automated suite includes the optional QuantLib comparisons. Browser interactions, workbook recalculation and print layout were checked separately.
 
 ## Reproduce the checks
 
@@ -27,7 +27,7 @@ On a machine with Google Chrome installed, `python examples/check_browser.py --c
 | CPython 3.12.16, macOS arm64 | 350 | 98.01% |
 | CPython 3.13.5, macOS arm64 | 350 | 98.01% |
 
-These initial runs preceded four additional checks on the file controls. With those checks, the release candidate passed 354 tests on CPython 3.11.15 with 98.01% core coverage. The browser check exercises a synthetic-only server and a separate loopback process with file imports enabled.
+These initial runs preceded four additional checks on the file controls. With those checks, the release passed 354 tests on CPython 3.11.15 locally and on each of Python 3.11, 3.12 and 3.13 on [Linux runners](https://github.com/L-A-Furjes/xva-calculator/actions/runs/49773450581). Core coverage including branches was 98.01% in each run. The browser check exercises a synthetic-only server and a separate loopback process with file imports enabled.
 
 Coverage measures executed source. On Python 3.11 the core report counted 3,981 statements with 49 missed and 1,094 branch opportunities with 50 missed. Coverage.py combines the two counts. With the interface also included the rounded score was **91%**. The browser process is outside that measurement. The [original line coverage](audit.md) used an older codebase and a different denominator.
 
@@ -127,6 +127,14 @@ At 2,048 paths a synthetic market rebuild took a median 0.0090 s, 11 stress test
 
 The application was exercised in headless Chrome with desktop viewports of 1,440 × 900, 1,920 × 1,080 and 1,280 × 800, plus 820 × 1,180 and 390 × 844. Both palettes were checked across all nine pages. A separate resize pass covered 28 widths between 320 and 1,680 px per page. Wide tables have their own horizontal scroll region. Tests covered navigation, edits, a new position, margin changes, running a simulation, quote solving, scenarios, imports, failures and downloads.
 
-Independent runs in Playwright WebKit 27.2 checked the same 45 viewport and page combinations in the dark theme and exercised the quote, booking, CSV restoration, CSA comparison, risk analysis, five downloads and private import guard. Emulated iPhone 13 and Pixel 7 sessions in WebKit and Chrome also completed all nine pages, solved the coupon and compared agreements using touch events. These are desktop browser tests on macOS. Physical devices, Safari and hosted deployment remain unverified. Firefox could not launch an isolated profile in this environment.
+Independent runs in Playwright WebKit 27.2 checked the same 45 viewport and page combinations in the dark theme and exercised the quote, booking, CSV restoration, CSA comparison, risk analysis, five downloads and private import guard. Emulated iPhone 13 and Pixel 7 sessions in WebKit and Chrome also completed all nine pages, solved the coupon and compared agreements using touch events. These runs used macOS browser engines. Physical phones and native iOS Safari were outside the test environment.
+
+### Hosted release check
+
+On 16 December 2026, fresh signed-out sessions opened the public URL on desktop Chrome, emulated iPhone 13 in WebKit and emulated Pixel 7 in Chrome. All nine views loaded in each session. The synthetic book returned the signed totals above. The touch sessions solved the coupon at 3.5843% and compared collateral agreements. On desktop, reversing the swap changed incremental xVA to −56,411 USD. Reversing it back, booking the new trade and resetting the book restored the original nine positions. None of these sessions showed a file input.
+
+The five downloads were retrieved from the hosted application. The PDF had 10 pages, and the 12-sheet workbook reconciled to the locally regenerated main figures to the cent. The positions CSV and scenario JSON reproduced the synthetic inputs. Across all 93 exposure dates the largest absolute difference from a local run was below USD 0.04. The scenario grid ID matched. The valuation hash includes unrounded market data and can differ across platforms.
+
+### Local report checks
 
 The synthetic end-to-end run generated a 10-page PDF and 12-sheet workbook with the proposal, 11 stresses and 12 sensitivities included. The PDF was rasterised and visually inspected. A separate spreadsheet engine recalculated 245 formulas, reconciled 2,033 numeric cells and propagated then reversed a test input change. LibreOffice supplied a print check. Native Microsoft Excel was not part of this test. The CSV and JSON files were checked against regenerated outputs and the portfolio worksheet was reimported. See [workbook](excel.md) and [report](pdf.md) for the calculation boundary.
