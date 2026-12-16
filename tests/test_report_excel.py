@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterable, Iterator
 from dataclasses import replace
 from datetime import datetime
 from io import BytesIO
@@ -40,6 +42,59 @@ def ticket(base_run: Result) -> Deal:
 
 def read(data: bytes, *, formulas: bool = False) -> Workbook:
     return load_workbook(BytesIO(data), data_only=not formulas)
+
+
+REFERENCE = re.compile(r"(?:'?([A-Z][\w -]*?)'?!)?\b([A-Z]{1,2}\d+)(?::([A-Z]{1,2}\d+))?\b")
+
+
+def numbers(values: Iterable[object]) -> Iterator[float]:
+    for x in values:
+        if isinstance(x, list):
+            yield from numbers(x)
+        elif isinstance(x, (int, float)):
+            yield x
+
+
+FUNCTIONS = {
+    "SUM": lambda *values: sum(numbers(values)),
+    "MAX": lambda *values: max(numbers(values)),
+    "MIN": lambda *values: min(numbers(values)),
+    "ABS": abs,
+    "INDEX": lambda column, position: column[position - 1],
+    "MATCH": lambda target, column, _: column.index(target) + 1,
+}
+
+
+def recalculate(data: bytes, changes: dict[str, float] | None = None) -> dict[str, float]:
+    """Compute every formula from the typed cells, without its stored result."""
+    doc = read(data, formulas=True)
+    known: dict[str, object] = dict(changes or {})
+
+    def content(sheet: str, ref: str) -> object:
+        key = f"{sheet}!{ref}"
+        if key not in known:
+            typed = doc[sheet][ref]
+            known[key] = compute(sheet, typed.value) if typed.data_type == "f" else typed.value
+        return known[key]
+
+    def compute(sheet: str, formula: str) -> float:
+        def insert(match: re.Match[str]) -> str:
+            name, first, last = match[1] or sheet, match[2], match[3]
+            if not last:
+                return f"({content(name, first)!r})"
+            block = doc[name][f"{first}:{last}"]
+            return repr([content(name, cell.coordinate) for row in block for cell in row])
+
+        expression = REFERENCE.sub(insert, formula[1:].replace("$", ""))
+        return float(eval(expression, {"__builtins__": {}}, FUNCTIONS))
+
+    return {
+        f"{sheet.title}!{cell.coordinate}": compute(sheet.title, cell.value)
+        for sheet in doc
+        for row in sheet
+        for cell in row
+        if cell.data_type == "f"
+    }
 
 
 def test_summary_and_agreement_totals_reconcile(blob: bytes, base_run: Result) -> None:
@@ -231,6 +286,24 @@ def test_market_diagnostics_with_overrides_and_missing_points(
         assert sheet[f"H{i}"].value == pytest.approx(curve.fitted[0] * 1e4)
         assert sheet[f"J{i}"].value == pytest.approx(curve.survival(curve.times[0]))
         assert sheet[f"K{i}"].value == pytest.approx(1 - curve.survival(curve.times[0]))
+
+
+def test_formulas_recalculate_to_the_stored_values(base_run: Result, ticket: Deal) -> None:
+    case = impact(base_run, Shock("Clients", "+50 bp", cp_bp=50))
+    data = excel_report(base_run, ticket, (case,), (case,))
+    stored, computed = read(data), recalculate(data)
+    assert len(computed) > 200
+    for key, amount in computed.items():
+        sheet, ref = key.split("!")
+        assert amount == pytest.approx(stored[sheet][ref].value, rel=1e-9, abs=1e-9), key
+
+    # A typed amount must carry through the totals to the front page.
+    cva = stored["Adjustments"]["D6"].value
+    moved = recalculate(data, {"Adjustments!D6": cva + 1})
+    for ref in ("G6", "H6", "B9"):
+        key = f"Summary!{ref}"
+        assert moved[key] - computed[key] == pytest.approx(1)
+    assert moved["Summary!I6"] == computed["Summary!I6"]
 
 
 def test_full_report_cached_values_and_live_links(base_run: Result, ticket: Deal) -> None:
