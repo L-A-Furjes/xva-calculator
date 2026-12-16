@@ -75,6 +75,16 @@ STRESSES = (
         vol_pct=30,
         funding_bp=50,
     ),
+    # Falling rates with wider credit. The receivers gain exposure as the names weaken.
+    Shock(
+        "Flight to quality",
+        "USD −75 bp, CDS +100 bp, FX −8%, σ +30%, funding +50 bp",
+        usd_bp=-75,
+        cp_bp=100,
+        spot_pct=-8,
+        vol_pct=30,
+        funding_bp=50,
+    ),
 )
 
 GREEKS = (
