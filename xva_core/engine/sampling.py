@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.stats import t as student
 
 from xva_core.domain import Trade
 from xva_core.pricing import States, cashflows, price, schedule
@@ -45,7 +46,7 @@ class Pool:
             raise RuntimeError("Incomplete Monte Carlo batch.")
         pairs = (self.positive[:, ::2] + self.positive[:, 1::2]) * 0.5
         se = pairs.std(axis=1, ddof=1) / np.sqrt(pairs.shape[1])
-        q95, q99 = np.quantile(self.positive, [0.95, 0.99], axis=1, overwrite_input=True)
+        q95, q99 = np.quantile(self.positive, [0.95, 0.99], axis=1)
         return Profile(
             self.grid.nodes,
             pairs.mean(axis=1),
@@ -55,7 +56,24 @@ class Pool:
             se,
             float(self.area / (self.offset * self.grid.nodes[-1])),
             self.offset // 2,
+            self._interval(q95),
         )
+
+    def _interval(self, q95: Array) -> tuple[Array, Array]:
+        """Order statistics around the 95% quantile. Sorts the retained paths in place.
+
+        The error comes from the share of paths above the quantile, averaged
+        within each pair first because antithetic partners are not independent.
+        """
+        rows, count = self.positive.shape
+        tail = (self.positive > q95[:, None]).reshape(rows, -1, 2).mean(axis=2)
+        margin = student.ppf(0.975, count // 2 - 1) * tail.std(axis=1, ddof=1)
+        margin /= np.sqrt(count // 2)
+        self.positive.sort(axis=1)
+        below = np.floor((count - 1) * np.maximum(0.95 - margin, 0)).astype(int)
+        above = np.ceil((count - 1) * np.minimum(0.95 + margin, 1)).astype(int)
+        dates = np.arange(rows)
+        return self.positive[dates, below], self.positive[dates, above]
 
 
 @dataclass

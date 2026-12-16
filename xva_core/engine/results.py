@@ -77,6 +77,7 @@ class Profile:
     ee_se: Array
     average: float
     pairs: int
+    pfe95_interval: tuple[Array, Array]
 
     @property
     def epe_interval(self) -> tuple[Array, Array]:
@@ -87,6 +88,12 @@ class Profile:
     @property
     def peak(self) -> float:
         return float(self.pfe95.max())
+
+    @property
+    def peak_interval(self) -> tuple[float, float]:
+        """Pointwise 95% sampling interval at the date of the peak."""
+        i = self.pfe95.argmax()
+        return float(self.pfe95_interval[0][i]), float(self.pfe95_interval[1][i])
 
     @property
     def peak_time(self) -> float:

@@ -85,9 +85,10 @@ def portfolio_exposure(ws: Workspace) -> None:
             "Portfolio exposure and pointwise risk measures over time.",
             private=ws.restricted,
         )
+        low, high = r.profile.peak_interval
         note(
-            "The EPE band is a pointwise 95% Student interval on the paired sample mean. "
-            "PFE measures loss exposure in the distribution tail."
+            "The bands are pointwise 95% sampling intervals. "
+            f"With {ws.settings.paths:,} paths, the interval at the peak of the 95% PFE runs from {usd(low)} to {usd(high)}."
             if overlay is None
             else "The dashed line shows the alternative 95% quantile. The dotted line shows alternative expected positive exposure.",
             "rule",

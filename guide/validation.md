@@ -83,7 +83,9 @@ All sums are computed before display rounding. The five individual adjustments s
 
 ## Sampling versus time discretisation
 
-Run `python examples/check_numerics.py --runs 16`. The sample unit is the average of a path and its antithetic partner. For $n$ pairs of total costs $Y_i$, the standard error is $s(Y)/\sqrt n$ with sample standard deviation. The interval uses the two-sided Student quantile with $n-1$ degrees of freedom. Apply the same calculation to **within-pair changes** for a ticket. Date-wise EPE intervals are pointwise. They do not give a simultaneous curve band or a PFE confidence interval.
+Run `python examples/check_numerics.py --runs 16`. The sample unit is the average of a path and its antithetic partner. For $n$ pairs of total costs $Y_i$, the standard error is $s(Y)/\sqrt n$ with sample standard deviation. The interval uses the two-sided Student quantile with $n-1$ degrees of freedom. Apply the same calculation to **within-pair changes** for a ticket. Date-wise EPE intervals are pointwise and do not give a simultaneous curve band.
+
+The 95% PFE has its own pointwise interval. The share of paths above the quantile is averaged within each pair, and its Student margin selects the two order statistics that bound the estimate. [A test](../tests/test_portfolio_engine.py) applies it to distributions with a known quantile, including one where both partners of a pair are equal, and finds the truth inside on about 95% of the dates. At 2,048 paths the peak of 6.68m USD comes with an interval from 6.21m to 6.98m.
 
 | Nested paths | xVA in USD | SE in USD | 95% interval |
 |---:|---:|---:|---:|

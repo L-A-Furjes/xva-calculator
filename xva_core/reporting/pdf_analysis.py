@@ -116,9 +116,12 @@ def exposure(p: Paper) -> None:
         gap=10,
         reserve=53,
     )
+    low, high = q.peak_interval
     p.note(
         "ENE is signed negative. EPE error is the standard error of the positive exposure mean. "
-        "Average EPE uses interval midpoints. PFE is a pointwise quantile. At valuation, clean MTM is known "
+        "Average EPE uses interval midpoints. PFE is a pointwise quantile. "
+        f"The 95% sampling interval of the peak 95% PFE runs from {number(low)} to {number(high)}. "
+        "At valuation, clean MTM is known "
         "but margined exposure can include simulated changes over the close-out period. "
         "Coincident curves indicate equal values."
     )

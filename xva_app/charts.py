@@ -178,29 +178,17 @@ def exposure(
     line(f, t, profile.pfe95, "PFE 95%", p.blue, fill=0.07, width=2)
     f.data[-1].legendgroup = "pfe"
     if bands:
-        lower, upper = profile.epe_interval
-        f.add_trace(
-            go.Scatter(
-                x=t,
-                y=lower,
-                mode="lines",
-                line_width=0,
-                hoverinfo="skip",
-                showlegend=False,
+        for name, (lower, upper), colour in (
+            ("PFE 95% CI", profile.pfe95_interval, p.blue),
+            ("EPE 95% CI", profile.epe_interval, p.teal),
+        ):
+            style = {"x": t, "mode": "lines", "line_width": 0, "hoverinfo": "skip"}
+            f.add_trace(go.Scatter(y=lower, showlegend=False, **style))
+            f.add_trace(
+                go.Scatter(
+                    y=upper, fill="tonexty", fillcolor=tint(colour, 0.28), name=name, **style
+                )
             )
-        )
-        f.add_trace(
-            go.Scatter(
-                x=t,
-                y=upper,
-                mode="lines",
-                line_width=0,
-                fill="tonexty",
-                fillcolor=tint(p.teal, 0.28),
-                name="EE 95% CI",
-                hoverinfo="skip",
-            )
-        )
     line(f, t, profile.epe, "EPE", p.teal, fill=0.16, width=2.3)
     line(f, t, profile.ene, "ENE", p.bad, fill=0.075, width=1.65)
     if overlay is not None:

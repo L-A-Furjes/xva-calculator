@@ -2,10 +2,11 @@
 
 from dataclasses import replace
 from math import exp, log, sqrt
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from scipy.special import ndtr
+from scipy.special import ndtr, ndtri
 
 from xva_core.curves import CreditCurve, CreditQuotes
 from xva_core.domain import CSA, Agreement, Book, Credit, Settings, Trade
@@ -13,6 +14,7 @@ from xva_core.engine.collateral import initial_vm, margin_balances, replacement,
 from xva_core.engine.credit import credit_curves, model_for, weights
 from xva_core.engine.grid import Grid, grid_for
 from xva_core.engine.results import Adjustments, estimate
+from xva_core.engine.sampling import Pool
 from xva_core.engine.valuation import run_many, value
 from xva_core.portfolios import PRESETS, preset
 from xva_core.pricing import price, simulate
@@ -215,6 +217,28 @@ def test_pooled_estimator_matches_pair_formula():
     assert e.mean == pytest.approx(np.mean(pair))
     assert e.se == pytest.approx(np.std(pair, ddof=1) / np.sqrt(5))
     assert e.lower < e.mean < e.upper
+
+
+@pytest.mark.parametrize(
+    ("payoff", "quantile"),
+    [(lambda z: np.maximum(z, 0), ndtri(0.95)), (np.abs, ndtri(0.975))],
+    ids=["one-sided", "even"],
+)
+def test_pfe_interval_covers_the_true_quantile(payoff, quantile):
+    """Antithetic partners of an even payoff are equal, so a pair counts for one path."""
+    grid = SimpleNamespace(nodes=np.arange(41.0))
+    rng = np.random.default_rng(404)
+    covered = []
+    for _ in range(40):
+        z = rng.standard_normal((81, 512))
+        paths = payoff(np.concatenate([z, -z], axis=1))
+        pool = Pool(grid, paths.shape[1])
+        pool.add(paths, np.zeros_like(paths))
+        profile = pool.finish()
+        low, high = profile.pfe95_interval
+        assert (low <= profile.pfe95).all() and (profile.pfe95 <= high).all()
+        covered.append((low <= quantile) & (quantile <= high))
+    assert np.mean(covered) == pytest.approx(0.95, abs=0.025)
 
 
 def test_event_grid_off_cycle(cross, demo_market, fast):
