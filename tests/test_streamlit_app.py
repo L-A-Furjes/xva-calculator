@@ -119,6 +119,28 @@ def test_all_secondary_views_use_real_outputs() -> None:
     } <= seen
 
 
+def test_wrong_way_stress_and_credit_ladders_open_with_results() -> None:
+    a = launch()
+    ws = a.session_state["desk"]
+    view(a, "xVA")
+    a.pills(key="section-costs").set_value("Wrong-way risk").run()
+    success(a)
+    first = ws.wwr
+    assert first.beta == 0.6 and first.stressed < first.base
+    a.number_input(key="wwr-beta").set_value(0.0).run()
+    success(a)
+    assert ws.wwr.stressed == pytest.approx(ws.wwr.base)
+    view(a, "Risk & stress")
+    a.pills(key="section-risks").set_value("Buckets").run()
+    success(a)
+    assert list(ws.buckets) == ["Client CDS"] and len(ws.buckets["Client CDS"]) == 8
+    # A curve ladder reprices every path, so it waits for the button.
+    a.segmented_control(key="filter-strip").set_value("USD OIS").run()
+    success(a)
+    assert "USD OIS" not in ws.buckets
+    assert "Calculate USD OIS" in [b.label for b in a.button]
+
+
 def test_price_edit_rerun_and_book() -> None:
     a = launch()
     view(a, "Deal pricing")

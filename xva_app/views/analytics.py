@@ -153,7 +153,7 @@ def credit_stress(ws: Workspace) -> None:
             "Positive β puts more default weight on high-exposure paths. Zero recovers independence. "
             "The driver uses information available before the margin period."
         )
-        if st.button("Run dependence stress", type="primary", width="stretch"):
+        if ws.wwr is None or ws.wwr.beta != beta:
             try:
                 with st.spinner("Matching survival on every interval…"):
                     ws.wwr = wrong_way(r, beta)
@@ -166,7 +166,7 @@ def credit_stress(ws: Workspace) -> None:
         )
     with right, st.container(key="panel-wwr"):
         if ws.wwr is None or ws.wwr.beta != beta:
-            title("Independent default", "Run the proposed loading to measure its CVA effect.")
+            title("Independent default", "The stress could not run at this loading.")
             rows = [
                 (
                     n,

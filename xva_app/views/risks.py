@@ -95,7 +95,7 @@ def risk_table(items: tuple[Impact, ...], selected: str) -> None:
 
 def ranking(ws: Workspace, items: tuple[Impact, ...], family: str) -> None:
     with st.container(horizontal=True, vertical_alignment="center"):
-        title("Impact ranking" if family in ("Stresses", "Sensitivities") else "Key rate impact")
+        title("Impact ranking" if family in ("Stresses", "Sensitivities") else "Impact by pillar")
         choice = st.selectbox(
             "Rank by", list(METRICS), width=165, label_visibility="collapsed", key="rank-" + family
         )
@@ -170,19 +170,21 @@ def risk_set(ws: Workspace, mode: str) -> None:
             family = st.segmented_control(
                 "Curve",
                 list(LADDERS),
-                default="USD OIS",
+                default="Client CDS",
                 required=True,
                 label_visibility="collapsed",
                 key="filter-strip",
             )
     s = ws.settings
     large = s.paths * len(ws.result.grid.times) > 2_500_000 or len(ws.book.trades) > 20
-    if family not in ws.failures and (large or family not in ("Stresses", "Sensitivities")):
+    # Credit shocks only change weights. A ladder of curve or FX shocks takes seconds.
+    quick = family in ("Client CDS", "Bank CDS")
+    if not large:
+        quick |= family in ("Stresses", "Sensitivities")
+    if family not in ws.failures and not quick:
         if not st.button(
             "Calculate "
             + {
-                "Client CDS": "client CDS",
-                "Bank CDS": "bank CDS",
                 "Stresses": "stresses",
                 "Sensitivities": "sensitivities",
             }.get(family, family),
