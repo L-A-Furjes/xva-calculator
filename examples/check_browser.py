@@ -1,0 +1,229 @@
+"""Exercise the synthetic app in Chromium. Optionally save the five viewport sizes."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import socket
+import subprocess
+import sys
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from urllib.request import urlopen
+
+from playwright.sync_api import Page, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+PAGES = (
+    ("Overview", "overview-bridge"),
+    ("Portfolio", "blotter"),
+    ("Deal pricing", "deal-breakdown"),
+    ("Exposure", "offset"),
+    ("xVA", "cost-attribution"),
+    ("Risk & stress", "impact"),
+    ("Market data", "pillar-data"),
+    ("SA-CCR", "ead-aggregate"),
+    ("Methods", "method-ticket"),
+)
+SIZES = ((1440, 900), (1920, 1080), (1280, 800), (820, 1180), (390, 844))
+
+
+@contextmanager
+def local_server() -> Iterator[str]:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    url = f"http://127.0.0.1:{port}/"
+    env = {k: v for k, v in os.environ.items() if not k.startswith("XVA_")}
+    env["STREAMLIT_BROWSER_GATHER_USAGE_STATS"] = "false"
+    server = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "streamlit",
+            "run",
+            "xva_app/app.py",
+            "--server.address=127.0.0.1",
+            f"--server.port={port}",
+            "--server.headless=true",
+            "--server.fileWatcherType=none",
+        ],
+        env=env,
+        cwd=ROOT,
+    )
+    try:
+        until = time.monotonic() + 30
+        while server.poll() is None and time.monotonic() < until:
+            try:
+                with urlopen(url + "_stcore/health", timeout=1) as response:
+                    ok = response.status == 200
+            except OSError:
+                ok = False
+            if ok:
+                yield url
+                return
+            time.sleep(0.2)
+        raise RuntimeError("The test server did not start.")
+    finally:
+        server.terminate()
+        server.wait(timeout=15)
+
+
+def inspect(page: Page, folder: Path | None) -> None:
+    for index, (name, panel) in enumerate(PAGES):
+        page.set_viewport_size({"width": 1440, "height": 900})
+        if index:
+            page.locator(".st-key-view").get_by_text(name, exact=True).click()
+        page.locator(f".st-key-panel-{panel}").first.wait_for()
+        page.locator('[data-testid="stApp"][data-test-script-state="notRunning"]').wait_for()
+        page.locator(".x-footer").wait_for()
+        page.evaluate("document.fonts.ready")
+        page.mouse.move(2, 2)
+        if page.locator('[data-testid="stException"]').count():
+            raise AssertionError(f"Streamlit error on {name}")
+        for w, h in SIZES:
+            page.set_viewport_size({"width": w, "height": h})
+            main = page.locator('[data-testid="stMain"]')
+            main.evaluate("e => e.scrollTo(0,0)")
+            # Allow the responsive Plotly charts to be resized before measurement.
+            page.wait_for_timeout(500 if folder else 320)
+            overflow = main.evaluate("e => e.scrollWidth - window.innerWidth")
+            if overflow > 1:
+                raise AssertionError(f"{name} overflows by {overflow}px at {w} × {h}")
+            if folder:
+                folder.mkdir(parents=True, exist_ok=True)
+                page.screenshot(
+                    path=folder / f"{index + 1:02}-{panel}-{w}.png", animations="disabled"
+                )
+        print(f"{name} checked at {len(SIZES)} viewport sizes", flush=True)
+
+
+def exercise(page: Page) -> None:
+    """Download a synthetic valuation, book the proposed trade and restore the book."""
+    from io import BytesIO
+    from math import isclose
+
+    from openpyxl import load_workbook
+
+    from xva_core.curves import synthetic_market
+    from xva_core.deal import incremental, solve_quote
+    from xva_core.domain import Settings
+    from xva_core.portfolios import candidate, preset
+    from xva_core.storage import import_book, load_scenario, portfolio_csv, profile_csv
+
+    def go(name: str) -> None:
+        page.locator(".st-key-view").get_by_text(name, exact=True).click()
+        panel = dict(PAGES)[name]
+        page.locator(f".st-key-panel-{panel}").first.wait_for()
+
+    def download(label: str) -> bytes:
+        with page.expect_download() as waiting:
+            page.get_by_text(label, exact=True).first.click()
+        content = waiting.value.path().read_bytes()
+        waiting.value.delete()
+        return content
+
+    market = synthetic_market()
+    book = preset("Cross-asset", market)
+    settings = Settings()
+    deal = incremental(book, candidate(book, market, settings), market, settings)
+    base = deal.before
+    page.set_viewport_size({"width": 1440, "height": 900})
+    go("Overview")
+    assert f"{abs(base.xva.total):,.0f}" in page.locator(".x-stats").first.inner_text()
+    page.locator(".st-key-export").get_by_role("button", name="Export", exact=True).click()
+    page.get_by_text("Prepare PDF and Excel", exact=True).click()
+    page.get_by_text("Download PDF", exact=True).first.wait_for()
+    assert download("Download PDF").startswith(b"%PDF-")
+    sheet = download("Download Excel")
+    positions = download("Positions CSV")
+    replay = download("Scenario JSON")
+    assert load_scenario(replay, market) == (book, settings)
+    assert positions == portfolio_csv(book)
+    assert download("Exposure CSV") == profile_csv(base)
+    assert import_book(sheet, "Portfolio", 5).trades == book.trades
+    wb = load_workbook(BytesIO(sheet), data_only=True, read_only=True)
+    try:
+        assert len(wb.worksheets) == 12
+        for key, expected in {
+            "F6": base.clean,
+            "G6": base.xva.total,
+            "H6": base.adjusted,
+            "I6": base.ead,
+            "I14": base.profile.peak,
+        }.items():
+            assert isclose(wb["Summary"][key].value, expected, rel_tol=1e-10)
+    finally:
+        wb.close()
+    page.keyboard.press("Escape")
+    page.locator('[role="dialog"]').wait_for(state="hidden")
+    print("All five downloads and workbook valuations checked.", flush=True)
+
+    go("Deal pricing")
+    assert f"{deal.delta.total:,.0f}" in page.locator(".st-key-deal-summary").inner_text()
+    page.get_by_text("Solve with repricing", exact=True).click()
+    page.get_by_text("Use solved strike", exact=True).wait_for()
+    assert f"{solve_quote(deal).quote:.4%}" in page.locator(".st-key-panel-deal-quote").inner_text()
+    page.locator(".st-key-book-ticket button").first.click()
+    page.locator(".desksize").filter(has_text="10 trades").wait_for()
+    go("Portfolio")
+    page.locator(".st-key-import-positions button").first.click()
+    page.locator('[role="dialog"] input[type="file"]').set_input_files(
+        {"name": "positions.csv", "mimeType": "text/csv", "buffer": positions}
+    )
+    page.get_by_text("Replace portfolio", exact=True).first.click()
+    page.locator(".desksize").filter(has_text="9 trades").wait_for()
+    go("Exposure")
+    page.get_by_text("Compare CSAs", exact=True).first.click()
+    page.get_by_text("Compare agreements", exact=True).first.click()
+    page.get_by_text("Apply proposal to book", exact=True).wait_for()
+    go("Risk & stress")
+    page.get_by_text("Sensitivities", exact=True).first.click()
+    page.get_by_text("USD IR01", exact=True).first.wait_for()
+    go("Market data")
+    page.get_by_text("Data & import", exact=True).first.click()
+    page.locator('[class*="st-key-load-market"]').get_by_role("combobox").first.click()
+    page.get_by_role("option", name="Local Market Snapshot").click()
+    page.get_by_text("Private workbook import is disabled", exact=False).first.wait_for()
+    assert not page.locator('[data-testid="stException"]').count()
+    print("Quote, booking, CSV restoration, CSA, risk and public import gate checked.", flush=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--screenshots", type=Path)
+    parser.add_argument("--channel", choices=["chrome", "msedge"], help="Use an installed browser.")
+    parser.add_argument(
+        "--exercise", action="store_true", help="Exercise reports, booking, import, CSA and risk."
+    )
+    args = parser.parse_args()
+    with local_server() as url, sync_playwright() as pw:
+        browser = pw.chromium.launch(channel=args.channel)
+        errors = []
+        try:
+            page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="en-US")
+            page.set_default_timeout(60_000)
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.route(
+                "**/*",
+                lambda route: (
+                    route.continue_()
+                    if route.request.url.startswith((url, "data:", "blob:"))
+                    else route.abort()
+                ),
+            )
+            page.goto(url)
+            page.get_by_text("Synthetic Demo", exact=True).first.wait_for()
+            inspect(page, args.screenshots)
+            if args.exercise:
+                exercise(page)
+            if errors:
+                raise AssertionError(errors)
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__":
+    main()

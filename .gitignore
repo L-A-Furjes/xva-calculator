@@ -1,70 +1,56 @@
-# Python
+# Local markets, generated results and personal material
+*.xls*
+*.csv
+*.tsv
+*.parquet
+*.feather
+*.pdf
+*.tex
+*.json
+*.yaml
+*.yml
+!.github/workflows/*.yml
+!.devcontainer/devcontainer.json
+*.zip
+*.tar*
+*.doc*
+*.ppt*
+*.ipynb
+/docs/
+/data/
+/notebooks/
+/sample_data/
+/local/
+/private/
+/snapshots/
+/market_data/
+/reports/
+/outputs/
+/examples/outputs/*
+!/examples/outputs/.gitkeep
+.env*
+.streamlit/secrets.toml
+.streamlit/credentials.toml
+
+# Tooling
 __pycache__/
 *.py[cod]
-*$py.class
 *.so
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-
-# Virtual environments
+.venv*/
 venv/
-ENV/
 env/
-.venv/
-
-# IDE
-.idea/
-.vscode/
-*.swp
-*.swo
-*~
-.project
-.pydevproject
-.settings/
-
-# Jupyter
-.ipynb_checkpoints/
-*.ipynb_checkpoints
-
-# Testing
-.tox/
-.coverage
-.coverage.*
-htmlcov/
+.env/
+build/
+dist/
+*.egg-info/
 .pytest_cache/
-.mypy_cache/
+.coverage*
+coverage.xml
+htmlcov/
 .ruff_cache/
-
-# Output files
-examples/outputs/*
-!examples/outputs/.gitkeep
-*.csv
-*.xlsx
-*.json
-!data/*.yaml
-!data/*.json
-
-# OS files
-.DS_Store
-Thumbs.db
-
-# Logs
+.mypy_cache/
 *.log
-
-# Environment variables
-.env
-.env.local
+.vscode/
+.idea/
+.DS_Store
+*.swp
