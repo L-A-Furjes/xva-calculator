@@ -1,13 +1,68 @@
-[theme]
-primaryColor = "#FF4B4B"
-backgroundColor = "#0E1117"
-secondaryBackgroundColor = "#262730"
-textColor = "#FAFAFA"
-font = "sans serif"
-
 [server]
 headless = true
+enableStaticServing = true
+maxUploadSize = 5
 port = 8501
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = "none"
+disableDataExport = true
 
 [browser]
 gatherUsageStats = false
+
+[theme]
+base = "dark"
+font = "Inter"
+headingFont = "Inter"
+codeFont = "Plex Mono"
+baseFontSize = 14
+baseFontWeight = 400
+baseRadius = "6px"
+buttonRadius = "5px"
+showWidgetBorder = true
+showSidebarBorder = true
+paddingTop = "1rem"
+paddingBottom = "2rem"
+headingFontSizes = ["1.7rem", "1.32rem", "1.14rem", "1rem", "1rem", "0.95rem"]
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+primaryColor = "#48CFBB"
+backgroundColor = "#090E14"
+secondaryBackgroundColor = "#151F2B"
+textColor = "#E7EFF7"
+borderColor = "#253240"
+linkColor = "#60D6C7"
+redColor = "#F38983"
+greenColor = "#4FD19C"
+blueColor = "#7AACEE"
+
+[[theme.fontFaces]]
+family="Inter"
+url="app/static/Inter.woff2"
+style="normal"
+weight="100 900"
+
+[[theme.fontFaces]]
+family="Plex Mono"
+url="app/static/IBMPlexMono-Medium.woff2"
+style="normal"
+weight="500"
+
+[theme.dark]
+primaryColor = "#48CFBB"
+backgroundColor = "#090E14"
+secondaryBackgroundColor = "#151F2B"
+textColor = "#E7EFF7"
+borderColor = "#253240"
+
+[theme.light]
+primaryColor = "#006D62"
+backgroundColor = "#F3F6F9"
+secondaryBackgroundColor = "#E6EBF0"
+textColor = "#142332"
+borderColor = "#CFD9E1"
+linkColor = "#006D62"
+redColor = "#AB383B"
+greenColor = "#08754A"
+blueColor = "#2D5C9B"

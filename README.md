@@ -1,268 +1,143 @@
-# xVA Calculation Engine 📊
+<img src="xva_app/assets/mark.svg" alt="" width="44" align="left">
 
-[![CI Status](https://github.com/user/xva-project/workflows/CI/badge.svg)](https://github.com/user/xva-project/actions)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
-[![Type checked: mypy](https://img.shields.io/badge/type%20checked-mypy-blue)](http://mypy-lang.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+# xVA · Counterparty Risk & Pricing
 
-A **production-grade educational implementation** of xVA (CVA/DVA/FVA/MVA/KVA) calculations for counterparty credit risk, featuring Monte Carlo simulation, collateral management, and regulatory capital (SA-CCR).
+**What is a new trade worth inside an existing netting set?** This Streamlit application prices USD and EUR swaps and EUR/USD forwards, measures future exposure and shows how a proposed trade changes the bank's risk, funding and capital charges.
 
-![xVA Engine Demo](docs/demo.png)
+In the opening example, a USD 50m payer swap costs **53,742 USD** in standalone adjustments. Adding it to an existing agreement **improves** the bank's valuation by **50,954 USD** at the clean par coupon. The difference comes from the positions already on the book.
 
----
+[Open the live demo](https://xva-calculator.streamlit.app/) · [Run locally](#run-locally) · [Price the swap](#price-the-swap) · [Validation](#validation) · [Technical guides](#technical-guides)
 
-## ✨ Features
+![Synthetic portfolio with the exposure distribution, signed valuation bridge, counterparty concentration and proposed trade](guide/images/overview.png)
 
-- 🎲 **Monte Carlo Simulation**: Ornstein-Uhlenbeck short-rate and GBM FX models with correlation
-- 📈 **Exposure Calculation**: Path-level MTM, netting sets, EPE/ENE/PFE profiles
-- 🏦 **Collateral Management**: Variation margin (with MPR lag) and initial margin
-- 💰 **xVA Metrics**: CVA, DVA, FVA, MVA, KVA with rigorous discrete approximations
-- 🏛️ **Regulatory Capital**: Simplified SA-CCR (Basel III)
-- 🖥️ **Interactive UI**: Streamlit app with real-time parameter adjustment
-- 📊 **Rich Visualizations**: Plotly charts for exposure, xVA breakdown, SA-CCR
-- 🧪 **Robust Testing**: 30+ unit/integration tests with >80% coverage
-- 📦 **Clean Architecture**: Type-safe, well-documented, PEP-compliant
+*Independent project by Lucas-Aleksander Fürjes. The screenshots and examples use fictional counterparties and a deterministic synthetic market. No subscription, account or external data file is required.*
 
----
+## Run locally
 
-## 🚀 Quick Start
+From the repository root, use a fresh Python 3.11–3.13 environment. The installation includes the numerical library, interface, reporting packages and local fonts.
 
-### Installation
-
-```bash
-# Clone repository
-git clone https://github.com/user/xva-project.git
-cd xva-project
-
-# Install with UI and dev dependencies
-pip install -e ".[ui,dev]"
-```
-
-### Run Demo
-
-```bash
-# CLI demo (prints results + saves files)
-python examples/run_demo.py
-
-# Streamlit app
+```sh
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -I -c "import xva_core.engine, xva_app.views"
 streamlit run xva_app/app.py
-
-# Jupyter notebooks
-jupyter notebook notebooks/
 ```
 
-### Run Tests
+Open [localhost:8501](http://localhost:8501). The first page is already valued. For PowerShell, private workbook setup, Community Cloud and rollback see the [operator guide](guide/deployment.md).
 
-```bash
-pytest --cov=xva_core --cov-report=html
+For a terminal run, the following commands reproduce the default price and optionally write the PDF, Excel, CSV and replay files into an ignored directory.
+
+```sh
+python examples/run_demo.py --solve
+python examples/run_demo.py --solve --out local/demo
 ```
 
----
+## Price the swap
 
-## 📐 Mathematical Framework
+Open **Deal pricing**. The bank pays fixed for five years on USD 50m with Aster Metals under AST-01. The book already includes a larger receive-fixed swap. The proposal starts at the clean par rate of 3.56038%. The current and proposed portfolios use the same event dates and random innovations.
 
-### Interest Rate Model (Ornstein-Uhlenbeck)
+![Pre-trade ticket with before and after exposure, a repriced break-even coupon and the contribution of each adjustment](guide/images/incremental.png)
 
-The short rate follows the SDE:
+| Bank-side result | Before | After | Change |
+|---|---:|---:|---:|
+| CVA | −92,961 | −61,987 | +30,973 |
+| DVA | +26,600 | +12,496 | −14,104 |
+| FVA | −23,390 | −15,710 | +7,680 |
+| MVA | −2,811 | −2,811 | 0 |
+| KVA | −97,661 | −71,257 | +26,404 |
+| **Total xVA, USD** | **−190,223** | **−139,270** | **+50,954** |
+| Peak PFE 95% | 6.48m | 3.32m | −3.16m |
+| SA-CCR EAD | 5.98m | 4.43m | −1.55m |
 
-$$dr = \kappa(\theta - r) \, dt + \sigma \, dW$$
+Amounts are rounded separately. The positive incremental xVA has a paired Monte Carlo standard error of 593 USD. The loss of some DVA offsets part of the CVA, funding and capital improvements. The total shared-set effect relative to trading alone is **104,695 USD**. Removing collateral from the CVA comparison isolates **65,701 USD** of netting benefit.
 
-where $\kappa$ is mean reversion speed, $\theta$ is long-term mean, and $\sigma$ is volatility.
+1. With the ticket at par, each coupon bp is worth 22,702.68 USD. Holding the incremental adjustment fixed gives **+2.244 bp** and an indicative coupon of **3.58283%**. The bank can afford to pay a higher coupon because the hedge saves costs elsewhere.
+2. Select **Solve with repricing**. Updating exposure and costs at each strike gives **3.58429%**, or **+2.391 bp**. The fixed-sample residual is −0.39 USD. This numerical tolerance excludes market and model uncertainty.
+3. Switch the bank to receive fixed or try a different agreement. Check the exposure shape and credit terms before booking. **Add to portfolio** commits the ticket and any revised terms to the current session.
 
-### FX Model (Geometric Brownian Motion)
+See the [calculation and sign conventions](guide/economics.md) for the corresponding EUR/USD pip conversion and the distinction between clean, bilateral and internally adjusted prices.
 
-Under the domestic risk-neutral measure:
+## Read the exposure
 
-$$\frac{dS}{S} = (r_d - r_f) \, dt + \sigma_S \, dW_S$$
+![Profile with current and unsecured exposure, positive and negative means, quantiles and the separate CVA effects of netting and margin](guide/images/exposure.png)
 
-### Exposure Metrics
+In **Exposure → Profile → No CSA**, the dashed unsecured 95% quantile peaks at 11.13m USD. With the current agreements it peaks at 6.48m. The two peaks occur at different dates. The steps in the lines reflect settlements and margin flows. Economic PFE is a path quantile, while the regulatory measure in **SA-CCR** is a supervisory add-on times a multiplier.
 
-**Expected Positive Exposure (EPE)**:
+| Explore | What to try |
+|---|---|
+| **Portfolio** | Edit, duplicate or remove a position. Import files in local mode. Load *Offset & netting* and move one swap to the other legal set. |
+| **Deal pricing** | Compare standalone, matched before and after books. Inspect clean value, incremental xVA, EAD and the all-in rate or outright. |
+| **Exposure** | Change the call frequency, threshold, minimum transfer, margin period or initial margin. Examine balances and remove-one-trade contributions. |
+| **xVA** | Reconcile five components, compare wrong-way dependence with independence and inspect sampling intervals. |
+| **Risk & stress** | Run 11 stress scenarios and 12 finite differences, inspect four curve families by tenor or target one client's credit. |
+| **Market data** | Inspect par, zero, discount, forward, CDS and survival curves, FX volatilities, swaption residuals and assumed parameters. |
+| **SA-CCR** | Trace signed effective notionals to hedging sets, replacement cost, multiplier and capped EAD. |
+| **Methods** | Check equations, assumptions, run settings, identifiers and model limits. |
+| **Export** | Download a reconciled PDF, Excel workbook, position and exposure CSVs or a synthetic replay JSON. |
 
-$$\text{EPE}(t) = \mathbb{E}\left[\max(V_t, 0)\right]$$
+## Financial scope
 
-**Expected Negative Exposure (ENE)**:
+* **Market and measure.** One overnight curve per currency projects and discounts a term-reset swap proxy. Two curve-fitted one-factor Hull–White processes drive rates. EUR/USD follows a lognormal diffusion under the USD measure with a foreign-rate quanto correction. The joint Gaussian step includes both integrated rates. Future clean marks use conditional bonds and known fixings.
+* **Credit and collateral.** Refit piecewise-constant hazards to running CDS quotes. Base defaults compete independently of each other and of markets. Offset within each agreement before applying collateral. Accrue reusable USD VM, track MTA history and include unpaid cash through close-out. IM is fixed, symmetric and segregated. A separate wrong-way stress preserves marginal survival.
+* **Valuation.** Bank-side adjusted value equals clean MTM plus signed CVA, DVA, FVA, MVA and KVA. Discount stochastic exposures path by path. The default opening book has 1,582,721.46 USD clean and 1,392,498.08 USD adjusted. FVA, MVA and KVA represent explicit internal policies.
+* **Limits.** No separate projection curve, compounded-in-arrears overnight coupon, cross-currency basis, volatility smile, actual business-day calendar, dynamic SIMM, recursive funding or full capital projection. The SA-CCR calculation covers a defined bilateral rates and FX subset. It does not certify regulatory compliance, produce RWA or provide executable quotes.
 
-$$\text{ENE}(t) = \mathbb{E}\left[\max(-V_t, 0)\right]$$
+### Market data and privacy
 
-### Credit Valuation Adjustment (CVA)
+**Synthetic Demo** runs offline after installation. **Custom Market Data** accepts a documented CSV or XLSX table. The separate **Local Market Snapshot** workflow requires an opted-in loopback server. A missing volatility remains visible. An IBOR swaption grid cannot calibrate an overnight index by relabelling it.
 
-$$\text{CVA} = \sum_{i=1}^{n} \text{DF}(t_i) \cdot \text{EPE}(t_i) \cdot \text{LGD} \cdot \Delta\text{PD}_{\text{cpty}}(t_i)$$
+The public demo uses synthetic quotes and history. It accepts no file uploads. Use fictional trade terms only. Portfolio files, custom market tables and histories require the same local setup as snapshots. Keep confidential files outside the repository and work on a trusted local machine. The application disables downloads for imported markets and applied user histories. See [market conventions](guide/market.md) and [local setup](guide/deployment.md#private-snapshot-on-a-trusted-machine).
 
-### Funding Valuation Adjustment (FVA)
+## Architecture
 
-$$\text{FVA} = \sum_{i=1}^{n} \text{DF}(t_i) \cdot \text{EPE}(t_i) \cdot s_f \cdot \Delta t$$
+`xva_core` holds contracts, curves, conditional pricers, simulation, collateral, economics, SA-CCR, scenario analysis and reporting. Python programs can use the engine without Streamlit. `xva_app` owns navigation, session state, charts and presentation. A successful revaluation invalidates dependent analyses. Display controls reuse stored results. [Module map and examples](guide/architecture.md).
 
-### SA-CCR Exposure at Default
+```python
+from xva_core.curves import synthetic_market
+from xva_core.deal import incremental
+from xva_core.domain import Settings
+from xva_core.portfolios import candidate, preset
 
-$$\text{EAD} = \alpha \times (\text{RC} + \text{PFE})$$
-
-where $\alpha = 1.4$ and $\text{PFE} = \text{multiplier} \times \text{AddOn}$.
-
----
-
-## 🏗️ Architecture
-
-```
-xva_core/
-├── config/       # YAML loading + Pydantic validation
-├── market/       # Curves, OU/GBM models, correlations
-├── instruments/  # IRS, FX Forward pricing
-├── exposure/     # Monte Carlo, netting, EPE/ENE
-├── collateral/   # VM (with MPR), IM
-├── xva/          # CVA, DVA, FVA, MVA, KVA calculators
-├── reg/          # SA-CCR approximations
-└── reporting/    # Plots, tables, exports
-
-xva_app/          # Streamlit application
-notebooks/        # Educational Jupyter notebooks
-tests/            # Comprehensive test suite
-```
-
----
-
-## 📊 Example Output
-
-### Exposure Profiles
-
-The engine generates exposure profiles showing how EPE and ENE evolve over the trade lifecycle, both with and without collateral:
-
-| Metric | Uncollateralized | Collateralized |
-|--------|------------------|----------------|
-| Peak EPE | $2.5M | $1.2M |
-| Peak ENE | $1.8M | $0.9M |
-| Avg IM | - | $1.5M |
-
-### xVA Breakdown
-
-| Component | Value ($M) | bps of Notional |
-|-----------|------------|-----------------|
-| CVA | 1.23 | 12.3 |
-| DVA (benefit) | -0.45 | -4.5 |
-| FVA | 0.67 | 6.7 |
-| MVA | 0.34 | 3.4 |
-| KVA | 0.89 | 8.9 |
-| **Total xVA** | **2.68** | **26.8** |
-
----
-
-## 🛠️ Technology Stack
-
-| Category | Technologies |
-|----------|-------------|
-| **Core** | Python 3.11+, NumPy, Pandas, SciPy |
-| **Validation** | Pydantic v2 |
-| **Visualization** | Matplotlib, Plotly |
-| **UI** | Streamlit |
-| **Testing** | pytest, pytest-cov |
-| **Linting** | Ruff, Black |
-| **Type Checking** | mypy |
-| **CI/CD** | GitHub Actions |
-
----
-
-## 📁 Project Structure
-
-```
-xva-project/
-├── pyproject.toml          # Modern packaging (PEP-621)
-├── README.md               # This file
-├── LICENSE                 # MIT License
-├── data/                   # Configuration files
-│   ├── curves.yaml         # Market data
-│   ├── hazards.yaml        # Credit curves
-│   └── portfolio.yaml      # Sample trades
-├── xva_core/               # Main package
-├── xva_app/                # Streamlit application
-├── notebooks/              # Jupyter notebooks
-├── examples/               # Demo scripts
-└── tests/                  # Test suite
+market = synthetic_market()
+book = preset("Cross-asset", market)
+settings = Settings(paths=2048, seed=1729)
+deal = incremental(book, candidate(book, market, settings), market, settings)
+print(deal.delta.items(), deal.shift, deal.uncertainty.se)
 ```
 
----
+## Validation
 
-## 📚 Documentation
-
-### Notebooks
-
-1. **01_Introduction.ipynb** - Project overview and motivation
-2. **02_Market_Models.ipynb** - OU and GBM model deep dive
-3. **03_Exposure_Calc.ipynb** - EPE/ENE derivation and implementation
-4. **04_xVA_Formulas.ipynb** - CVA/DVA/FVA/MVA/KVA theory
-5. **05_Full_Demo.ipynb** - End-to-end example
-
-### Configuration
-
-Market data and portfolio are configured via YAML files in `data/`:
-
-```yaml
-# data/curves.yaml
-market:
-  ois_rate: 0.020
-  domestic_rate_model:
-    kappa: 0.10
-    theta: 0.020
-    sigma: 0.010
+```sh
+python -m pip install ".[ui,dev,benchmark,browser]"
+python -I -c "import xva_core.engine, xva_app.views"
+python -m ruff check .
+python -m ruff format --check .
+python -m mypy xva_core xva_app
+python -m pytest -q -W error --cov=xva_core --cov-branch --cov-fail-under=95
+python -m playwright install chromium
+python examples/check_browser.py --exercise
+python examples/check_numerics.py --runs 16
+python examples/benchmark.py --paths 2048 --repeat 5 --full
 ```
 
----
+The initial validation suite passed 350 tests on Python 3.11, 3.12 and 3.13 with **98.01% core coverage including branches**. The release suite adds four file-access cases and passed **354 tests** on Python 3.11. Comparisons include QuantLib conditional bonds and a swap, analytic option prices, independent covariance quadrature, future-path perturbation, a cash and margin ledger, and Basel examples. These are local results. [Detailed measurements and sampling error](guide/validation.md).
 
-## 🧪 Testing
+On macOS arm64, CPython 3.11.15, NumPy 2.4.6 and SciPy 1.17.1, the 2,048-path case with 926 state dates took a median **0.195 s** for one portfolio and **0.247 s** for a three-book ticket over five warm repetitions. These figures exclude imports and UI rendering. For sensitivity review, use multiple seeds and larger runs. The 99th percentile is sparse at the demo size.
 
-The project includes comprehensive tests covering:
+## Technical guides
 
-- **Unit tests**: Deterministic checks (zero-vol convergence, known formulas)
-- **Integration tests**: Stochastic with Monte Carlo tolerances
-- **Edge cases**: Expired trades, exposure sign flips, extreme parameters
+| Topic | Guide |
+|---|---|
+| What changed and why | [Audit](guide/audit.md) · [Architecture and file formats](guide/architecture.md) |
+| Instrument and model definitions | [Market construction](guide/market.md) · [Conditional pricing](guide/model.md) |
+| Portfolio economics | [Credit, margin, funding and pricing](guide/economics.md) · [SA-CCR](guide/capital.md) |
+| Reconciliation | [PDF report](guide/pdf.md) · [Excel workbook](guide/excel.md) |
+| Verification and release | [Validation](guide/validation.md) · [Deployment and recovery](guide/deployment.md) |
 
-```bash
-# Run all tests with coverage
-pytest --cov=xva_core --cov-report=html
+## Selected references
 
-# Run specific test file
-pytest tests/test_xva.py -v
+The model follows [Hull and White on interest-rate derivatives](https://doi.org/10.1093/rfs/3.4.573) and the constant-diffusion special case of [Grzelak and Oosterlee on FX and stochastic rates](https://ir.cwi.nl/pub/18789/18789D.pdf#page=6). Credit timing follows [Brigo, Buescu and Morini](https://arxiv.org/abs/1106.3496). The discussion of internal charges draws on [Albanese, Caenazzo and Crépey](https://link.springer.com/article/10.1186/s41546-017-0019-2). The regulatory calculation refers to the [Basel Framework CRE52](https://www.bis.org/committees/bcbs/basel-framework/standard/cre/52/inforce/2023-01-01/published/2020-06-05) and [CRE99 examples](https://www.bis.org/committees/bcbs/basel-framework/standard/cre/99/inforce/2023-01-01/published/2020-03-27).
 
-# Run tests matching pattern
-pytest -k "test_cva" -v
-```
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Please:
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-## 🙏 Acknowledgments
-
-Based on academic literature and industry practice:
-
-- Gregory, J. (2015). *The xVA Challenge: Counterparty Credit Risk, Funding, Collateral, and Capital*
-- Pykhtin, M. & Zhu, S. (2007). *A Guide to Modeling Counterparty Credit Risk*
-- BCBS (2014). *The Standardised Approach for Measuring Counterparty Credit Risk Exposures*
-
----
-
-## 📧 Contact
-
-**Author**: Lucas
-**Project**: Final-year Financial Engineering Portfolio
-**Focus**: Counterparty Credit Risk, xVA, Regulatory Capital
-
----
-
-*Built with ❤️ for financial engineering education*
+[MIT licence](LICENSE) · Local font files carry their own [Inter](xva_app/static/Inter-LICENSE.txt) and [IBM Plex](xva_app/static/IBMPlexMono-LICENSE.txt) licences.

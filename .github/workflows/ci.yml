@@ -1,47 +1,66 @@
-name: CI
+name: Check pricing and interface
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, "feature/**"]
   pull_request:
-    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xva-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  lint-and-test:
+  verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 18
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
-
+        python-version: ["3.11", "3.12", "3.13"]
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-
-      - name: Install dependencies
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            pyproject.toml
+      - name: Check runtime installation
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
-
-      - name: Format check (Black)
-        run: black --check .
-
-      - name: Lint (Ruff)
-        run: ruff check .
-
-      - name: Type check (mypy)
-        run: mypy xva_core --ignore-missing-imports || echo "Type hints need improvement (non-blocking)"
-        continue-on-error: true
-
-      - name: Run tests
-        run: pytest --cov=xva_core --cov-report=xml --cov-report=term-missing
-
-      - name: Upload coverage
-        uses: codecov/codecov-action@v3
+          python -m pip install -r requirements.txt
+          python -m pip check
+          python -I -c "import xva_core.engine, xva_app.views"
+          python examples/run_demo.py
+      - name: Install validation dependencies
+        run: |
+          python -m pip install ".[ui,dev,benchmark]"
+          python -m pip check
+          python -I -c "import xva_core.engine, xva_app.views"
+      - name: Check style and types
+        run: |
+          python -m ruff format --check .
+          python -m ruff check .
+          python -m mypy xva_core xva_app
+      - name: Test pricing, reports and Streamlit
+        run: >-
+          python -m pytest -q -W error --cov=xva_core --cov-branch
+          --cov-fail-under=95 --cov-report=term-missing
+      - name: Check all pages in Chromium
         if: matrix.python-version == '3.11'
-        with:
-          file: ./coverage.xml
-          fail_ci_if_error: false
+        run: |
+          python -m pip install ".[ui,browser]"
+          python -I -c "import xva_core.engine, xva_app.views"
+          python -m playwright install --with-deps chromium
+          python examples/check_browser.py --exercise

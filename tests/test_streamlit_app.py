@@ -1,0 +1,334 @@
+"""Exercise the actual Streamlit script, callbacks and in-session valuation state."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from xva_app import state
+from xva_app.design import usd
+from xva_app.scenarios import scenarios
+from xva_app.state import Workspace, local_enabled
+from xva_app.views.market_io import snapshot_bytes
+from xva_core.curves import CreditQuotes, custom_template, load_custom
+from xva_core.domain import Settings
+from xva_core.engine.valuation import value
+from xva_core.risk import GREEKS, STRESSES
+
+APP = Path(__file__).resolve().parents[1] / "xva_app" / "app.py"
+
+
+def launch() -> AppTest:
+    result = AppTest.from_file(str(APP), default_timeout=45).run()
+    success(result)
+    return result
+
+
+def success(a: AppTest) -> None:
+    assert not list(a.exception), [e.message for e in a.exception]
+    assert not list(a.error), [e.value for e in a.error]
+    assert not list(a.warning), [e.value for e in a.warning]
+
+
+def view(a: AppTest, page: str) -> None:
+    a.pills(key="view").set_value(page).run()
+    success(a)
+
+
+def test_opening_is_self_contained_and_presentational_changes_are_free(monkeypatch) -> None:
+    monkeypatch.delenv("XVA_SNAPSHOT_PATH", raising=False)
+    monkeypatch.delenv("XVA_LOCAL_MARKET", raising=False)
+    a = launch()
+    ws = a.session_state["desk"]
+    assert ws.market.source == "Synthetic Demo" and not ws.restricted
+    assert len(a.get("plotly_chart")) == 2 and len(ws.result.trades) == 9
+    assert ws.result.run_id == ws.deal.before.run_id
+    with patch(
+        "xva_core.engine.valuation.simulate",
+        side_effect=AssertionError("Displayed data must be reused"),
+    ):
+        for mode in ("No CSA", "Compare", "Current CSA"):
+            a.segmented_control(key="filter-exposure").set_value(mode).run()
+            success(a)
+        for page in (
+            "Portfolio",
+            "Exposure",
+            "xVA",
+            "SA-CCR",
+            "Market data",
+            "Methods",
+            "Overview",
+        ):
+            view(a, page)
+        a.button(key="open-deal").click().run()
+        success(a)
+        assert a.pills(key="view").value == "Deal pricing"
+        a.segmented_control(key="filter-deal").set_value("ENE").run()
+        success(a)
+    assert a.session_state["desk"].result is ws.result
+
+
+def test_all_secondary_views_use_real_outputs() -> None:
+    a = launch()
+    seen = set()
+    for page in state.VIEWS:
+        if page in ("Overview", "Deal pricing", "Risk & stress"):
+            continue
+        view(a, page)
+        sections = a.pills[-1]
+        assert sections.key != "view"
+        for label in sections.options:
+            seen.add(label)
+            a.pills(key=sections.key).set_value(label).run()
+            success(a)
+    assert {
+        "Set details",
+        "Balances",
+        "Data & import",
+        "Market model",
+        "Convergence",
+        "Breakdown",
+    } <= seen
+
+
+def test_price_edit_rerun_and_book() -> None:
+    a = launch()
+    view(a, "Deal pricing")
+    a.number_input(key="ticket-0-0-size").set_value(34.5).run()
+    success(a)
+    proposal = a.session_state["desk"].deal
+    assert proposal.trade.notional == 34_500_000
+    with patch(
+        "xva_app.state.value", side_effect=AssertionError("Unnecessary second base valuation")
+    ):
+        a.button(key="run").click().run()
+        success(a)
+    repeated = a.session_state["desk"]
+    assert repeated.deal.trade == proposal.trade
+    assert repeated.deal.delta == proposal.delta
+    assert repeated.result.valuation_id == proposal.before.valuation_id
+    assert repeated.solution is None
+    a.button(key="book-ticket").click().run()
+    success(a)
+    new = a.session_state["desk"]
+    assert new.book.trades[-1] == proposal.trade and len(new.book.trades) == 10
+    assert new.deal.trade.id != proposal.trade.id
+    assert len(launch().session_state["desk"].book.trades) == 9
+
+
+def test_invalid_ticket_cannot_replace_the_book() -> None:
+    a = launch()
+    view(a, "Deal pricing")
+    a.number_input(key="ticket-0-0-start").set_value(6.0).run()
+    success(a)
+    assert a.session_state["desk"].ticket_error
+    assert "book-ticket" not in [b.key for b in a.button]
+    a.number_input(key="ticket-0-0-start").set_value(1.0).run()
+    success(a)
+    assert a.session_state["desk"].deal.trade.start == 1
+    assert not a.session_state["desk"].ticket_error
+
+
+def test_csa_proposal_needs_explicit_application() -> None:
+    a = launch()
+    view(a, "Exposure")
+    a.pills(key="section-exposure").set_value("Compare CSAs").run()
+    a.button(key="trial-run").click().run()
+    success(a)
+    ws = a.session_state["desk"]
+    before, proposed = ws.comparison
+    assert ws.book == before.book and proposed.book != ws.book
+    assert before.run_id == proposed.run_id
+    assert proposed.profile.peak < before.profile.peak
+    apply = next(b for b in a.button if b.label == "Apply proposal to book")
+    apply.click().run()
+    success(a)
+    assert a.session_state["desk"].book == proposed.book
+    assert not a.session_state["desk"].comparison
+
+
+def test_cached_scenarios_and_restrictions(cross, demo_market, fast) -> None:
+    low = replace(demo_market, cpty=CreditQuotes((1.0, 5.0, 10.0), (0.001, 0.0012, 0.0014)))
+    r = value(cross, low, fast)
+    ws = Workspace(cross, low, fast, r, 0.12)
+    suite = scenarios(ws, "Stresses")
+    assert len(suite) == len(STRESSES) - 1
+    assert len(ws.failures["Stresses"]) == 1
+    assert "tightening" in ws.failures["Stresses"][0]
+    with patch("xva_app.scenarios.impact", side_effect=AssertionError("Risk cached")):
+        assert scenarios(ws, "Stresses") == suite
+    assert len(scenarios(ws, "Sensitivities")) == len(GREEKS)
+    assert len(scenarios(ws, "USD OIS")) == len(low.usd.times)
+    assert len(scenarios(ws, "Client CDS")) == 3
+
+
+@pytest.mark.parametrize(
+    "address,opt_in,expected",
+    [
+        (None, False, False),
+        ("0.0.0.0", True, False),
+        ("127.0.0.1", False, False),
+        ("127.0.0.1", True, True),
+    ],
+)
+def test_upload_controls_require_a_trusted_local_process(
+    monkeypatch, address, opt_in, expected
+) -> None:
+    monkeypatch.delenv("XVA_SNAPSHOT_PATH", raising=False)
+    monkeypatch.setenv("XVA_LOCAL_MARKET", "1" if opt_in else "0")
+    get_option = state.st.get_option
+    with patch(
+        "xva_app.state.st.get_option",
+        side_effect=lambda key: address if key == "server.address" else get_option(key),
+    ):
+        assert local_enabled() is expected
+        a = launch()
+        view(a, "Portfolio")
+        assert any(b.key == "import-positions" for b in a.button) is expected
+        view(a, "Market data")
+        for tab in ("Model", "Data & import"):
+            a.pills(key="section-market").set_value(tab).run()
+            success(a)
+            if tab == "Model":
+                assert any(c.key == "filter-history" for c in a.segmented_control) is expected
+            else:
+                assert (
+                    any((c.key or "").startswith("load-market-") for c in a.selectbox) is expected
+                )
+            if not expected:
+                assert not a.get("file_uploader")
+                assert a.session_state["desk"].market.source == "Synthetic Demo"
+
+
+def test_private_source_and_session_export_lock(monkeypatch, tmp_path) -> None:
+    path = tmp_path / "local.xlsx"
+    path.write_bytes(b"synthetic test marker")
+    monkeypatch.setenv("XVA_SNAPSHOT_PATH", str(path))
+    with patch("xva_app.views.market_io.st.get_option", return_value="0.0.0.0"):
+        assert not local_enabled()
+        with pytest.raises(ValueError, match="configured"):
+            snapshot_bytes()
+    with patch("xva_app.views.market_io.st.get_option", return_value="127.0.0.1"):
+        assert local_enabled() and snapshot_bytes() == path.read_bytes()
+        monkeypatch.setenv("XVA_SNAPSHOT_PATH", str(tmp_path / "missing.xlsx"))
+        with pytest.raises(ValueError, match="readable"):
+            snapshot_bytes()
+    a = launch()
+    ws = a.session_state["desk"]
+    m = load_custom(custom_template())
+    ws.market = m
+    assert ws.restricted
+    a.button(key="export").click().run()
+    success(a)
+    assert "make-package" not in [b.key for b in a.button]
+    assert not a.get("download_button")
+
+
+def test_failed_settings_are_atomic(base_run) -> None:
+    ws = Workspace(base_run.book, base_run.market, base_run.settings, base_run, 0.1)
+    session = {"desk": ws, "package": b"valid earlier result"}
+    with patch.object(state.st, "session_state", session):
+        with pytest.raises(ValueError, match="positive semidefinite"):
+            state.commit(ws, settings=Settings(paths=64, rho_de=1, rho_dx=-1, rho_ex=1))
+        assert session["desk"] is ws and session["package"]
+        new = state.commit(ws, settings=replace(ws.settings, seed=22))
+        assert session["desk"] is new and "package" not in session
+        assert new.result.run_id != ws.result.run_id
+        assert not new.sensitivities and not new.stresses
+
+
+@pytest.mark.parametrize("value,expected", [(0, "$0"), (-5000, "−$5.00k"), (3400000, "+$3.40M")])
+def test_money_signs(value, expected) -> None:
+    assert usd(value, signed=True) == expected
+
+
+def test_fx_fit_is_optional_and_reversible() -> None:
+    a = launch()
+    view(a, "Market data")
+    a.pills(key="section-market").set_value("FX").run()
+    before = a.session_state["desk"].result
+    a.button(key="fx-fit").click().run()
+    success(a)
+    after = a.session_state["desk"].result
+    assert after.run_id == before.run_id
+    assert after.settings.fit_fx and after.xva.cva != before.xva.cva
+    a.button(key="fx-proxy").click().run()
+    success(a)
+    assert a.session_state["desk"].result.valuation_id == before.valuation_id
+
+
+def test_trade_level_tail_analysis_cached_on_request() -> None:
+    a = launch()
+    view(a, "Exposure")
+    a.pills(key="section-exposure").set_value("By entity").run()
+    a.segmented_control(key="filter-drill").set_value("Trade").run()
+    success(a)
+    assert not a.session_state["desk"].contributions
+    a.button(key="trade-contribution").click().run()
+    success(a)
+    assert len(a.session_state["desk"].contributions) == 1
+    with patch("xva_core.engine.valuation.simulate", side_effect=AssertionError("Reuse results")):
+        a.run()
+        success(a)
+
+
+def test_custom_coupon_stays_unlocked_after_navigation_and_term_change() -> None:
+    a = launch()
+    view(a, "Deal pricing")
+    a.toggle(key="ticket-0-0-par-IRS").set_value(False).run()
+    success(a)
+    before = a.session_state["desk"].deal.trade
+    view(a, "Overview")
+    view(a, "Deal pricing")
+    assert not a.toggle(key="ticket-0-0-par-IRS").value
+    a.number_input(key="ticket-0-0-term").set_value(7.0).run()
+    success(a)
+    d = a.session_state["desk"].deal
+    assert d.trade.strike == pytest.approx(before.strike, abs=1e-14)
+    assert d.trade.strike != d.fair
+
+
+def test_invalid_proposal_survives_run_and_navigation() -> None:
+    a = launch()
+    view(a, "Deal pricing")
+    a.number_input(key="ticket-0-0-start").set_value(6.0).run()
+    success(a)
+    a.button(key="run").click().run()
+    success(a)
+    assert a.session_state["desk"].ticket_error
+    view(a, "Overview")
+    view(a, "Methods")
+    view(a, "Deal pricing")
+    assert a.session_state["desk"].ticket_error
+    assert a.number_input(key="ticket-0-0-start").value == 6.0
+    assert "book-ticket" not in [b.key for b in a.button]
+    a.number_input(key="ticket-0-0-start").set_value(0.0).run()
+    success(a)
+    assert not a.session_state["desk"].ticket_error
+
+
+def test_out_of_range_custom_par_coupon_keeps_editing_available() -> None:
+    a = launch()
+    ws = a.session_state["desk"]
+    m = load_custom(b"""as_of,family,tenor,swap,value,unit,source
+2026-09-30,OIS_USD,1D,,0.04,rate,Example
+2026-09-30,OIS_USD,2D,,0.45,rate,Example
+2026-09-30,OIS_EUR,1Y,,0.02,rate,Example
+2026-09-30,FX_SPOT,SPOT,,1.12,USD/EUR,Example
+2026-09-30,CDS_CP,5Y,,0.01,spread,Example
+2026-09-30,CDS_BANK,5Y,,0.01,spread,Example
+""")
+    with patch.object(state.st, "session_state", {"view": "Market data"}):
+        private = state.commit(ws, market=m, settings=replace(ws.settings, paths=128))
+    a.session_state["desk"] = private
+    view(a, "Overview")
+    view(a, "Deal pricing")
+    assert a.session_state["desk"].ticket_error
+    assert "book-ticket" not in [b.key for b in a.button]
+    view(a, "Portfolio")
+    a.button(key="new-trade").click().run()
+    success(a)
