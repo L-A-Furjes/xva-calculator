@@ -123,7 +123,7 @@ python examples/check_numerics.py --runs 16
 python examples/benchmark.py --paths 2048 --repeat 5 --full
 ```
 
-The [workflow](https://github.com/L-A-Furjes/xva-calculator/actions/workflows/ci.yml) runs **431 tests** on Python 3.11, 3.12 and 3.13, with **98% core coverage including branches**. Comparisons include QuantLib bonds, swaps and swaptions, analytic exposure benchmarks, future-path perturbation, a cash and margin ledger, and Basel examples.
+The [workflow](https://github.com/L-A-Furjes/xva-calculator/actions/workflows/ci.yml) runs **more than 430 tests** on Python 3.11, 3.12 and 3.13, with **98% core coverage including branches**. Comparisons include QuantLib bonds, swaps and swaptions, analytic exposure benchmarks, future-path perturbation, a cash and margin ledger, and Basel examples.
 
 [A second implementation](examples/cross_check.py) values three books again from the raw quotes, with its own curves, paths, prices and margin calls. The nine simulated charges agree within 2.2 standard errors at 16,384 paths on each side. Writing it exposed a 6% bias in the FVA of daily margined sets, now corrected. See [replication, sampling error and browser checks](guide/validation.md).
 

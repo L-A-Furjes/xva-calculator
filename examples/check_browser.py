@@ -29,6 +29,16 @@ PAGES = (
 )
 SIZES = ((1440, 900), (1920, 1080), (1280, 800), (820, 1180), (390, 844))
 
+# Community Cloud shows the app in a frame and asks it for a toolbar over the page.
+HOST = "https://preview.streamlit.app/"
+HOST_PAGE = """<!doctype html><meta name="viewport" content="width=device-width">
+<style>body { margin: 0 } iframe { border: 0; display: block; width: 100vw; height: 100vh }</style>
+<iframe src="APP"></iframe>
+<script>addEventListener("message", event => {
+  if (event.data.type === "GUEST_READY") event.source.postMessage(
+    { stCommVersion: 1, type: "SET_TOOLBAR_ITEMS", items: [{ key: "fork", label: "Fork" }] }, "*");
+})</script>"""
+
 
 @contextmanager
 def local_server(*, allow_files: bool = False) -> Iterator[str]:
@@ -134,6 +144,43 @@ def check_touch(page: Page) -> None:
     if link.evaluate("a => innerHeight - a.getBoundingClientRect().bottom") < 48:
         raise AssertionError("Project link too close to the hosted app controls")
     print("Touch chart controls, fullscreen and footer checked.", flush=True)
+
+
+def check_tour(page: Page, url: str) -> None:
+    """Follow the guide as a visitor to the hosted app sees it."""
+    page.emulate_media(reduced_motion="reduce")
+    page.route(
+        HOST,
+        lambda route: route.fulfill(content_type="text/html", body=HOST_PAGE.replace("APP", url)),
+    )
+    page.goto(HOST)
+    app = page.frame_locator("iframe")
+    app.get_by_text("Fork", exact=True).wait_for()
+    app.locator(".st-key-tour-start button").click()
+    guide = app.locator(".st-key-tour")
+    for step in range(1, 6):
+        guide.locator("small", has_text=f"{step} / 5").wait_for()
+        page.wait_for_timeout(900)
+        visible = guide.evaluate(
+            """guide => {
+                const box = e => e.getBoundingClientRect();
+                const panel = [...document.querySelectorAll('[class*="st-key-panel-"]')]
+                    .find(e => getComputedStyle(e).outlineStyle === "solid");
+                return box(guide).top >= box(document.querySelector("header")).bottom
+                    && box(panel).top >= box(guide).bottom
+                    && innerHeight - box(panel).top >= Math.min(box(panel).height, 200);
+            }"""
+        )
+        if not visible:
+            raise AssertionError(f"Guide step {step} hides its text or its panel")
+        guide.locator(".st-key-tour-next button, .st-key-tour-finish button").click()
+    guide.wait_for(state="hidden")
+    assert not app.locator('[data-testid="stException"]').count()
+    size = page.viewport_size or {}
+    print(
+        f"Guide followed under the hosting toolbar at {size['width']} × {size['height']}",
+        flush=True,
+    )
 
 
 def exercise(page: Page) -> bytes:
@@ -253,7 +300,10 @@ def main() -> None:
     )
     args = parser.parse_args()
     with local_server() as url, sync_playwright() as pw:
-        browser = pw.chromium.launch(channel=args.channel)
+        # The simulated host is a public address, which Chrome keeps away from loopback.
+        browser = pw.chromium.launch(
+            channel=args.channel, args=["--disable-features=LocalNetworkAccessChecks"]
+        )
         errors = []
         try:
             page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="en-US")
@@ -285,8 +335,10 @@ def main() -> None:
                 restrict_to_local(touch)
                 touch.goto(url)
                 check_touch(touch)
+                check_tour(touch, url)
                 touch.close()
                 positions = exercise(page)
+                check_tour(page, url)
                 with local_server(allow_files=True) as private_url:
                     origins.append(private_url)
                     page.goto(private_url)

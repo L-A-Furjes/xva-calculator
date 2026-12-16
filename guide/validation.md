@@ -22,7 +22,7 @@ python examples/cross_check.py --paths 16384
 
 On a machine with Google Chrome installed, `python examples/check_browser.py --channel chrome --exercise` uses that browser. The script starts a temporary server on loopback and closes it on exit. To inspect the wider coverage boundary, run `python -m pytest -q -W error --cov=xva_core --cov=xva_app --cov-branch`.
 
-On CPython 3.11.15 and macOS arm64 the suite passed **431 tests** with **98.13% coverage of the numerical core, branches included**. The [workflow](https://github.com/L-A-Furjes/xva-calculator/actions/workflows/ci.yml) repeats it on Linux for the three Python versions and fails below 95%. Coverage measures executed source, so the interface that only runs in a browser is outside that figure. The [original line coverage](audit.md) used an older codebase and a different denominator.
+On CPython 3.11.15 and macOS arm64 the suite passed **432 tests** with **98.13% coverage of the numerical core, branches included**. The [workflow](https://github.com/L-A-Furjes/xva-calculator/actions/workflows/ci.yml) repeats it on Linux for the three Python versions and fails below 95%. Coverage measures executed source, so the interface that only runs in a browser is outside that figure. The [original line coverage](audit.md) used an older codebase and a different denominator.
 
 ## Independent tests
 
@@ -144,9 +144,9 @@ At 2,048 paths a synthetic market rebuild took a median 0.0093 s, 12 stress test
 
 ## Browser and report checks
 
-`examples/check_browser.py --exercise` opens the nine pages in Chrome at 1,440 × 900, 1,920 × 1,080, 1,280 × 800, 820 × 1,180 and 390 × 844. It compares the signed totals on screen with the engine, retrieves the five downloads, solves the coupon, books and resets the trade, compares agreements and runs the sensitivities. A touch session checks the chart controls on a phone-sized screen. A second server with the local opt-in restores a portfolio from its CSV file. The workflow repeats this on Linux.
+`examples/check_browser.py --exercise` opens the nine pages in Chrome at 1,440 × 900, 1,920 × 1,080, 1,280 × 800, 820 × 1,180 and 390 × 844. It compares the signed totals on screen with the engine, retrieves the five downloads, solves the coupon, books and resets the trade, compares agreements and runs the sensitivities. A touch session checks the chart controls on a phone-sized screen. The guided example is followed on desktop and phone sizes inside a page that adds the toolbar of Community Cloud, so the guide and its panel must stay clear of it. A second server with the local opt-in restores a portfolio from its CSV file. The workflow repeats this on Linux.
 
-For version 2.1 a separate pass covered 29 widths between 320 and 1,680 px on every page in both palettes. No page overflowed or reported a browser error. Wide tables have their own horizontal scroll region. The guided example was followed on desktop and phone sizes. Version 2.0 was also checked in Playwright WebKit 27.2, and that run has not been repeated. Physical phones and native iOS Safari were outside the test environment.
+For version 2.1 a separate pass covered 29 widths between 320 and 1,680 px on every page in both palettes. No page overflowed or reported a browser error. Wide tables have their own horizontal scroll region. Version 2.0 was also checked in Playwright WebKit 27.2, and that run has not been repeated. Physical phones and native iOS Safari were outside the test environment.
 
 The full report is a 10-page PDF and a 12-sheet workbook with the proposal, 12 stresses and 12 sensitivities. The PDF was rasterised and inspected page by page. [A test](../tests/test_report_excel.py) recalculates every workbook formula from its typed cells, compares it with the stored value and follows a changed input to the front page. Microsoft Excel itself was not part of these checks. See [workbook](excel.md) and [report](pdf.md) for the calculation boundary.
 

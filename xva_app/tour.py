@@ -117,9 +117,16 @@ def close() -> None:
 
 # Scroll the panel below the guide. A wide screen often shows it already.
 _REVEAL = """<script>setTimeout(() => {
+  const guide = document.querySelector(".st-key-tour");
+  const panel = document.querySelector(".st-key-PANEL");
+  if (!guide || !panel) return;
+  const frame = guide.closest(":has(> .st-key-tour-slot)");
+  const top = parseFloat(getComputedStyle(frame).top) + guide.offsetHeight + 16;
+  const tall = panel.offsetHeight > innerHeight - top - 16;
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  document.querySelector(".st-key-PANEL")?.scrollIntoView({
-    block: innerWidth < 729 ? "start" : "nearest",
+  panel.style.scrollMargin = `${top}px 0 16px`;
+  panel.scrollIntoView({
+    block: tall || innerWidth < 729 ? "start" : "nearest",
     behavior: calm ? "auto" : "smooth",
   });
 }, 350)</script>"""
