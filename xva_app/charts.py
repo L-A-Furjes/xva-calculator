@@ -82,11 +82,11 @@ def money_axis(fig: go.Figure, *, horizontal: bool = False) -> None:
     """Format small cash changes as dollars and cents, never SI millidollars."""
     update = fig.update_xaxes if horizontal else fig.update_yaxes
     update(
-        tickprefix="$",
+        # The currency belongs inside the format. A prefix would print $−100k.
         tickformatstops=[
-            {"dtickrange": [None, 1], "value": ",.2f"},
-            {"dtickrange": [1, 1000], "value": ",.0f"},
-            {"dtickrange": [1000, None], "value": ".4~s"},
+            {"dtickrange": [None, 1], "value": "$,.2f"},
+            {"dtickrange": [1, 1000], "value": "$,.0f"},
+            {"dtickrange": [1000, None], "value": "$.4~s"},
         ],
     )
 
@@ -205,7 +205,7 @@ def exposure(
     line(f, t, profile.ene, "ENE", p.bad, fill=0.075, width=1.65)
     if overlay is not None:
         line(f, t, overlay.epe, comparison + " · EPE", p.gold, dash="dot", width=1.5)
-    f.update_yaxes(zeroline=True, zerolinecolor=p.line, zerolinewidth=1.5, tickprefix="$")
+    f.update_yaxes(zeroline=True, zerolinecolor=p.line, zerolinewidth=1.5)
     years_axis(f, float(t[-1]))
     mark_peak(f, profile)
     money_axis(f)
@@ -277,9 +277,7 @@ def compare(
             width=2.35 if i == 0 else 1.8,
             dash="dash" if i == 1 else "solid",
         )
-    f.update_yaxes(
-        tickprefix="$", rangemode="tozero", zeroline=signed_axis, zerolinecolor=palette().line
-    )
+    f.update_yaxes(rangemode="tozero", zeroline=signed_axis, zerolinecolor=palette().line)
     years_axis(f, float(times[-1]))
     money_axis(f)
     if not any(np.any(a) for _, a, _ in series):
@@ -384,13 +382,11 @@ def bridge(start: float, steps: dict[str, float], first: str, last: str, height:
     f.update_xaxes(
         range=[lo - pad, hi + pad],
         nticks=5,
-        tickformat=".3~s",
-        tickprefix="$",
         showgrid=True,
         gridcolor=p.grid,
         fixedrange=True,
     )
     money_axis(f, horizontal=True)
     if lo == hi:
-        f.update_xaxes(tickmode="array", tickvals=[lo], tickprefix="", ticktext=[usd(lo)])
+        f.update_xaxes(tickmode="array", tickvals=[lo], ticktext=[usd(lo)])
     return f

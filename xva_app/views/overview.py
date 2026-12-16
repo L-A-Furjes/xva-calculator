@@ -5,7 +5,19 @@ from html import escape
 import streamlit as st
 
 from xva_app import charts
-from xva_app.design import Metric, bar, money, note, signed, stats, table, tenor, title, usd
+from xva_app.design import (
+    Metric,
+    bar,
+    horizon,
+    money,
+    note,
+    signed,
+    stats,
+    table,
+    tenor,
+    title,
+    usd,
+)
 from xva_app.state import Workspace, get_deal, navigate
 from xva_core.engine.results import Result
 
@@ -49,7 +61,7 @@ def overview(ws: Workspace) -> None:
         Metric(
             "Peak PFE 95%",
             usd(p.peak),
-            f"At year {p.peak_time:.3f}" if p.peak else "No positive peak",
+            f"At {horizon(p.peak_time)}" if p.peak else "No positive peak",
         ),
         Metric("Average EPE", usd(p.average), "Time-weighted"),
         Metric(

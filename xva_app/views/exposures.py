@@ -10,6 +10,7 @@ from xva_app.controls import csa_editor, csa_name
 from xva_app.design import (
     Metric,
     cell,
+    horizon,
     money,
     note,
     palette,
@@ -32,7 +33,7 @@ def headline(p: Profile) -> None:
         Metric(
             "Peak PFE 95%",
             usd(p.peak),
-            f"Year {p.peak_time:.3f}" if p.peak else "Zero throughout",
+            f"At {horizon(p.peak_time)}" if p.peak else "Zero throughout",
             "accent",
         ),
         Metric("Peak PFE 99%", usd(float(p.pfe99.max())), "Empirical quantile"),
@@ -237,12 +238,12 @@ def drilldown(ws: Workspace) -> None:
                 usd(x.average),
                 usd(x.peak),
                 usd(float(x.pfe99.max())),
-                f"{x.peak_time:.3f}",
+                horizon(x.peak_time) if x.peak else "—",
             )
             for k, x in profiles.items()
         ]
         table(
-            [str(scope), "Avg EPE", "Peak PFE 95%", "Peak PFE 99%", "95% peak year"],
+            [str(scope), "Avg EPE", "Peak PFE 95%", "Peak PFE 99%", "95% peak date"],
             rows,
             height=254,
         )

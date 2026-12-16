@@ -24,6 +24,9 @@ from xva_app.state import Workspace
 from xva_core.engine.results import COMPONENTS
 from xva_core.risk import GREEKS, STRESSES, Impact, Shock, impact
 
+# A rise in these measures is a cost. Their colours read the other way round.
+RISK_MEASURES = ("Peak PFE 95%", "SA-CCR EAD")
+
 METRICS: dict[str, Callable[[Impact], float]] = {
     "Total xVA": lambda v: v.xva.total,
     "Adjusted PV": lambda v: v.adjusted,
@@ -77,12 +80,15 @@ def risk_table(items: tuple[Impact, ...], selected: str) -> None:
             (
                 cell(item.name, "accent" if item.name == selected else ""),
                 cell(item.unit, "muted"),
-                *[amount_change(v) for v in values],
+                *[
+                    amount_change(v, risk=name in ("Peak 95%", "EAD"))
+                    for name, v in zip(measures, values, strict=True)
+                ],
             )
         )
     table(["Scenario", "Applied move", *measures], rows, left=(0, 1), height=461)
     note(
-        "All changes are shocked minus base. A positive value means the measure increased. "
+        "All changes are shocked minus base. Green helps the bank and red hurts it, so a higher PFE or EAD is red. "
         "pp means percentage points. Monetary changes use the full displayed shock."
     )
 
@@ -114,7 +120,7 @@ def ranking(ws: Workspace, items: tuple[Impact, ...], family: str) -> None:
         y=labels,
         orientation="h",
         width=0.58,
-        marker_color=[p.teal if x >= 0 else p.bad for x in values],
+        marker_color=[p.teal if (x >= 0) != (choice in RISK_MEASURES) else p.bad for x in values],
         customdata=[v.unit for v in ranked],
         hovertemplate="%{y}<br>%{customdata}<br>Δ " + choice + "   %{x:$,.2f}<extra></extra>",
     )
@@ -128,8 +134,7 @@ def ranking(ws: Workspace, items: tuple[Impact, ...], family: str) -> None:
     )
     f.update_xaxes(
         range=[-xlim, xlim],
-        tickprefix="$",
-        tickformat=".3~s",
+        tickformat="$.3~s",
         nticks=5,
         zeroline=True,
         zerolinecolor=p.muted,
@@ -149,7 +154,7 @@ def ranking(ws: Workspace, items: tuple[Impact, ...], family: str) -> None:
     )
     worst = max(ranked, key=lambda v: abs(metric(v)))
     note(
-        f"Largest absolute move in {choice.lower()} · {worst.name}  {usd(metric(worst), signed=True, full=True)}",
+        f"Largest move in {choice} · {worst.name}  {usd(metric(worst), signed=True, full=True)}",
         "rule",
     )
 
@@ -208,7 +213,7 @@ def risk_set(ws: Workspace, mode: str) -> None:
     with right, st.container(key="panel-stressed", height="stretch"):
         with st.container(horizontal=True, vertical_alignment="center"):
             title("Peak exposure")
-            default = next((i for i, v in enumerate(items) if v.name == "Combined stress"), 0)
+            default = next((i for i, v in enumerate(items) if v.name == "Flight to quality"), 0)
             selected = st.selectbox(
                 "Inspect scenario",
                 [i.name for i in items],
@@ -325,7 +330,15 @@ def custom(ws: Workspace) -> None:
         ]
         table(
             ["Measure", "Base", "Stressed", "Change"],
-            [(n, usd(a, full=True), usd(a + d, full=True), amount_change(d)) for n, a, d in rows],
+            [
+                (
+                    n,
+                    usd(a, full=True),
+                    usd(a + d, full=True),
+                    amount_change(d, risk=n in RISK_MEASURES),
+                )
+                for n, a, d in rows
+            ],
             total=True,
         )
 

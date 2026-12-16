@@ -116,6 +116,19 @@ def tenor(years: float) -> str:
     return f"{years:.2f}".rstrip("0").rstrip(".") + "Y"
 
 
+def horizon(years: float) -> str:
+    """Name a simulation date as a desk would, such as 1Y 6M or the eve of a payment."""
+    if not years:
+        return "today"
+    months = round(years * 12)
+    if months and abs(years * 12 - months) < 1e-6:
+        y, m = divmod(months, 12)
+        return " ".join(x for x in (f"{y}Y" if y else "", f"{m}M" if m else "") if x)
+    if months and abs(months / 12 - years - 1 / 250) < 1e-9:
+        return horizon(months / 12) + " − 1d"
+    return f"{years:.2f}Y"
+
+
 def stamp(iso: str) -> str:
     return date.fromisoformat(iso).strftime("%d %b %Y")
 
@@ -248,10 +261,14 @@ def sections(name: str, subtitle: str, choices: Sequence[str], key: str) -> str:
     return str(active)
 
 
-def amount_change(n: float) -> Markup:
-    """Preserve sub-dollar shocks in risk tables."""
+def amount_change(n: float, *, risk: bool = False) -> Markup:
+    """Show the sign of the change and colour its effect on the bank.
+
+    A larger exposure or EAD is bad news, so risk=True swaps the two colours.
+    Sub-dollar shocks keep their cents.
+    """
     if abs(n) < 0.005:
         return cell("$0")
     prefix = "+" if n > 0 else "−"
     v = f"{prefix}$" + (f"{abs(n):,.2f}" if abs(n) < 100 else f"{abs(n):,.0f}")
-    return cell(v, "positive" if n > 0 else "negative")
+    return cell(v, "positive" if (n > 0) != risk else "negative")
