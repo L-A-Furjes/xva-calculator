@@ -71,7 +71,8 @@ def reading(ws: Workspace) -> None:
         note(
             "The indicative quote converts the signed adjustment through a positive USD annuity per basis point, "
             "or the USD present value of one FX pip. The bank sign is positive for paying fixed or buying EUR. "
-            "Solve with repricing updates the adjustment at each trial strike."
+            "Solve with repricing updates the adjustment at each trial strike. A swaption quotes its premium in basis points "
+            "of notional. The bank pays at most its adjusted value, or asks at least that amount when it sells."
         )
 
 
@@ -112,6 +113,22 @@ def pricing(ws: Workspace) -> None:
             "The setup omits fixings before today, full business calendars, separate IBOR forwarding, cross-currency basis, "
             "smiles and stochastic volatility.",
             "warn",
+        )
+        title("European swaptions")
+        note(
+            "The holder enters the swap at expiry when its clean value is positive, and the position then follows that swap "
+            "to its last coupon. One rate factor moves every bond in the same direction, so a single level x* separates exercise "
+            "from abandonment. Here ω is +1 for a payer and −1 for a receiver, c collects the coupons and the final "
+            "principal, and v is the deviation of the factor at expiry."
+        )
+        st.latex(
+            r"\begin{aligned}V_{SWPT}(t)&=s\,N\,\omega\Big[P(t,T_0)\,\Phi(\omega d)"
+            r"-\sum_k c_kP(t,T_k)\,\Phi\big(\omega(d-B_kv)\big)\Big]\\"
+            r"d&=\big(\mathbb E^{T_0}[x(T_0)\mid\mathcal F_t]-x^*\big)/v,\qquad B_k=B(T_k-T_0)\end{aligned}"
+        )
+        note(
+            "The premium settles today and stays outside the exposure. A bought option keeps a positive mark until expiry. "
+            "A sold option can only owe money before expiry, then becomes a swap that can go either way."
         )
     with st.container(key="panel-method-csa"):
         title("Collateral and loss exposure")
@@ -185,7 +202,7 @@ def about(ws: Workspace) -> None:
         title("xVA · Counterparty Risk & Pricing", tag=__version__)
         note("Lucas-Aleksander Fürjes · Independent personal project")
         note(
-            "This research application explores a bilateral portfolio of USD and EUR swaps and EUR/USD forwards. "
+            "This research application explores a bilateral portfolio of USD and EUR swaps, European swaptions and EUR/USD forwards. "
             "The illustrative pricing policy has no institutional affiliation. No trading, regulatory filing or investment decision should rely on it."
         )
         title("Privacy")
@@ -199,6 +216,7 @@ def about(ws: Workspace) -> None:
         title("Selected references")
         links = [
             ("Hull & White · Interest rate derivatives", "https://doi.org/10.1093/rfs/3.4.573"),
+            ("Jamshidian · Options on swaps", "https://doi.org/10.1111/j.1540-6261.1989.tb02413.x"),
             ("Brigo, Buescu & Morini · Bilateral valuation", "https://arxiv.org/abs/1106.3496"),
             ("Green, Kenyon & Dennis · Cost of capital", "https://arxiv.org/abs/1405.0515"),
             ("BCBS · Basel Framework CRE52", BASEL),

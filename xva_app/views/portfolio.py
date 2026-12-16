@@ -11,7 +11,9 @@ from xva_app.design import (
     Metric,
     bar,
     cell,
+    fmt,
     head,
+    life,
     money,
     note,
     pct,
@@ -24,7 +26,7 @@ from xva_app.design import (
 )
 from xva_app.state import Workspace, local_enabled, update
 from xva_core.curves import synthetic_market
-from xva_core.domain import Trade
+from xva_core.domain import PRODUCTS, Trade
 from xva_core.engine.credit import model_for
 from xva_core.portfolios import next_id, ticket_template
 from xva_core.pricing import clean_pv
@@ -59,7 +61,7 @@ def edit(ws: Workspace, trade: Trade, mode: str) -> None:
 def remove(ws: Workspace, trade: Trade) -> None:
     title(trade.id, trade.counterparty + " · " + trade.netting_set)
     note(
-        f"Remove this {tenor(trade.maturity)} {trade.currency} {trade.product} and rerun the portfolio? "
+        f"Remove this {life(trade)} {trade.currency} {trade.product} and rerun the portfolio? "
         "Close this panel to keep the position."
     )
     if st.button("Confirm removal", type="primary", icon=":material/delete:"):
@@ -131,7 +133,7 @@ def upload(ws: Workspace) -> None:
                     t.product,
                     t.counterparty,
                     f"{t.notional:,.2f} {t.currency}",
-                    tenor(t.maturity),
+                    life(t),
                 )
                 for t in book.trades
             ],
@@ -160,7 +162,7 @@ def positions(ws: Workspace) -> None:
             title("Open positions")
             group = st.segmented_control(
                 "Instrument",
-                ["All", "IRS", "FX"],
+                ["All", *PRODUCTS],
                 default="All",
                 required=True,
                 key="filter-product",
@@ -197,7 +199,7 @@ def positions(ws: Workspace) -> None:
                 t.netting_set,
                 t.side,
                 f"{t.notional / 1e6:,.3f} {t.currency}",
-                tenor(t.maturity),
+                life(t),
                 quote(t.strike, t.product),
                 money(r.trades[t.id].clean),
                 usd(r.trades[t.id].average),
@@ -255,7 +257,7 @@ def positions(ws: Workspace) -> None:
                 )
         note(
             "Solo CVA and average EPE are measured before margin and netting. Each position is repriced in USD. "
-            "FX notionals are in EUR and strikes in USD per EUR."
+            "FX notionals are in EUR and strikes in USD per EUR. A swaption shows its expiry, then the tenor of its swap."
         )
 
 
@@ -276,7 +278,7 @@ def agreements(ws: Workspace) -> None:
                     cell(a.name, "", a.counterparty),
                     count,
                     csa_name(a.csa),
-                    f"{credit.spread_bp:+.1f}",
+                    fmt(credit.spread_bp, "+.1f"),
                     pct(credit.recovery, 1),
                 )
             )

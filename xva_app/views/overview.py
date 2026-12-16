@@ -9,12 +9,12 @@ from xva_app.design import (
     Metric,
     bar,
     horizon,
+    life,
     money,
     note,
     signed,
     stats,
     table,
-    tenor,
     title,
     usd,
 )
@@ -135,7 +135,7 @@ def overview(ws: Workspace) -> None:
             note(str(exc), "warn")
             return
         t = d.trade
-        label = f"{tenor(t.maturity)} {t.currency} {t.side.lower()} · {t.notional / 1e6:g}M"
+        label = f"{life(t)} {t.currency} {t.side.lower()} · {t.notional / 1e6:g}M"
         st.html(
             f'<div class="x-deal"><b>{escape(label)}</b><span>{escape(t.counterparty)}</span></div>'
         )

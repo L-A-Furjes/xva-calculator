@@ -2,7 +2,7 @@
 
 # xVA · Counterparty Risk & Pricing
 
-**What is a new trade worth inside an existing netting set?** This Streamlit application prices USD and EUR swaps and EUR/USD forwards, measures future exposure and shows how a proposed trade changes the bank's risk, funding and capital charges.
+**What is a new trade worth inside an existing netting set?** This Streamlit application prices USD and EUR swaps, European swaptions and EUR/USD forwards, measures future exposure and shows how a proposed trade changes the bank's risk, funding and capital charges.
 
 In the opening example, a USD 50m payer swap costs **53,742 USD** in standalone adjustments. Adding it to an existing agreement **improves** the bank's valuation by **50,954 USD** at the clean par coupon. The difference comes from the positions already on the book.
 
@@ -67,8 +67,8 @@ In **Exposure → Profile → No CSA**, the dashed unsecured 95% quantile peaks 
 
 | Explore | What to try |
 |---|---|
-| **Portfolio** | Edit, duplicate or remove a position. Import files in local mode. Load *Offset & netting* and move one swap to the other legal set. |
-| **Deal pricing** | Compare standalone, matched before and after books. Inspect clean value, incremental xVA, EAD and the all-in rate or outright. |
+| **Portfolio** | Edit, duplicate or remove a position. Import files in local mode. Load *Offset & netting* and move one swap to the other legal set, or *Rate options* to see sold and bought swaptions under a CSA. |
+| **Deal pricing** | Compare standalone, matched before and after books. Inspect clean value, incremental xVA, EAD and the all-in rate, outright or premium. Price a swaption against its ATM volatility. |
 | **Exposure** | Change the call frequency, threshold, minimum transfer, margin period or initial margin. Examine balances and remove-one-trade contributions. |
 | **xVA** | Reconcile five components, compare wrong-way dependence with independence and inspect sampling intervals. |
 | **Risk & stress** | Run 11 stress scenarios and 12 finite differences, inspect four curve families by tenor or target one client's credit. |
@@ -79,10 +79,10 @@ In **Exposure → Profile → No CSA**, the dashed unsecured 95% quantile peaks 
 
 ## Financial scope
 
-* **Market and measure.** One overnight curve per currency projects and discounts swaps whose floating coupons compound SOFR or €STR in arrears. Two curve-fitted one-factor Hull–White processes drive rates. EUR/USD is lognormal under the USD measure, with a spot volatility term structure bootstrapped to ten ATM quotes and a foreign-rate quanto correction. The joint Gaussian step includes both integrated rates. Future clean marks use conditional bonds and the interest accrued so far.
+* **Market and measure.** One overnight curve per currency projects and discounts swaps whose floating coupons compound SOFR or €STR in arrears. Two curve-fitted one-factor Hull–White processes drive rates. EUR/USD is lognormal under the USD measure, with a spot volatility term structure bootstrapped to ten ATM quotes and a foreign-rate quanto correction. The joint Gaussian step includes both integrated rates. Future clean marks use conditional bonds and the interest accrued so far. European swaptions have a closed form in the same model and settle into the underlying swap.
 * **Credit and collateral.** Refit piecewise-constant hazards to running CDS quotes. Base defaults compete independently of each other and of markets. Offset within each agreement before applying collateral. Accrue reusable USD VM, track MTA history and include unpaid cash through close-out. IM is fixed, symmetric and segregated. A separate wrong-way stress preserves marginal survival.
 * **Valuation.** Bank-side adjusted value equals clean MTM plus signed CVA, DVA, FVA, MVA and KVA. Discount stochastic exposures path by path. The default opening book has 1,582,721.46 USD clean and 1,392,498.08 USD adjusted. FVA, MVA and KVA represent explicit internal policies.
-* **Limits.** No separate projection curve, cross-currency basis, volatility smile, actual business-day calendar, dynamic SIMM, recursive funding or full capital projection. The SA-CCR calculation covers a defined bilateral rates and FX subset. It does not certify regulatory compliance, produce RWA or provide executable quotes.
+* **Limits.** No separate projection curve, cross-currency basis, volatility smile, Bermudan exercise, actual business-day calendar, dynamic SIMM, recursive funding or full capital projection. The SA-CCR calculation covers a defined bilateral rates and FX subset. It does not certify regulatory compliance, produce RWA or provide executable quotes.
 
 ### Market data and privacy
 
@@ -122,7 +122,7 @@ python examples/check_numerics.py --runs 16
 python examples/benchmark.py --paths 2048 --repeat 5 --full
 ```
 
-The [xVA 2.0 release checks](https://github.com/L-A-Furjes/xva-calculator/actions/runs/49773450581) passed **354 tests** on each of Python 3.11, 3.12 and 3.13 on Linux, with **98.01% core coverage including branches**. Comparisons include QuantLib conditional bonds and a swap, analytic option prices, independent covariance quadrature, future-path perturbation, a cash and margin ledger, and Basel examples. See [replication, sampling error and browser checks](guide/validation.md).
+The [xVA 2.0 release checks](https://github.com/L-A-Furjes/xva-calculator/actions/runs/49773450581) passed **354 tests** on each of Python 3.11, 3.12 and 3.13 on Linux, with **98.01% core coverage including branches**. Comparisons include QuantLib conditional bonds and a swap, swaption prices, analytic exposure benchmarks, independent covariance quadrature, future-path perturbation, a cash and margin ledger, and Basel examples. See [replication, sampling error and browser checks](guide/validation.md).
 
 On macOS arm64, CPython 3.11.15, NumPy 2.4.6 and SciPy 1.17.1, the 2,048-path case with 926 state dates took a median **0.195 s** for one portfolio and **0.247 s** for a three-book ticket over five warm repetitions. These figures exclude imports and UI rendering. For sensitivity review, use multiple seeds and larger runs. The 99th percentile is sparse at the demo size.
 

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from xva_app.design import Metric, cell, note, pct, stamp, stats, table, title
+from xva_app.design import Metric, cell, fmt, note, pct, stamp, stats, table, title
 from xva_app.state import Workspace, local_enabled, update
 from xva_core.curves import (
     CUSTOM,
@@ -263,9 +263,9 @@ def history(ws: Workspace) -> None:
     table(
         ["Factor", "Annual σ", "Paired with", "Correlation"],
         [
-            ("USD rate", f"{h.sigma_usd * 1e4:.2f} bp", "EUR rate", f"{h.rho_de:+.3f}"),
-            ("EUR rate", f"{h.sigma_eur * 1e4:.2f} bp", "FX", f"{h.rho_ex:+.3f}"),
-            ("FX spot", pct(h.fx_vol), "USD rate", f"{h.rho_dx:+.3f}"),
+            ("USD rate", f"{h.sigma_usd * 1e4:.2f} bp", "EUR rate", fmt(h.rho_de, "+.3f")),
+            ("EUR rate", f"{h.sigma_eur * 1e4:.2f} bp", "FX", fmt(h.rho_ex, "+.3f")),
+            ("FX spot", pct(h.fx_vol), "USD rate", fmt(h.rho_dx, "+.3f")),
         ],
         left=(0, 2),
     )
@@ -355,9 +355,9 @@ def model(ws: Workspace) -> None:
         table(
             ["", "USD", "EUR", "FX"],
             [
-                ("USD", "1.000", f"{s.rho_de:+.3f}", f"{s.rho_dx:+.3f}"),
-                ("EUR", f"{s.rho_de:+.3f}", "1.000", f"{s.rho_ex:+.3f}"),
-                ("FX", f"{s.rho_dx:+.3f}", f"{s.rho_ex:+.3f}", "1.000"),
+                ("USD", "1.000", fmt(s.rho_de, "+.3f"), fmt(s.rho_dx, "+.3f")),
+                ("EUR", fmt(s.rho_de, "+.3f"), "1.000", fmt(s.rho_ex, "+.3f")),
+                ("FX", fmt(s.rho_dx, "+.3f"), fmt(s.rho_ex, "+.3f"), "1.000"),
             ],
         )
         note(

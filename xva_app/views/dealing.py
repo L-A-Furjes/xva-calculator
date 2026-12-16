@@ -9,8 +9,10 @@ from xva_app.controls import ticket
 from xva_app.design import (
     Metric,
     cell,
+    fmt,
     money,
     note,
+    offer,
     palette,
     quote,
     signed,
@@ -25,7 +27,7 @@ from xva_core.portfolios import ticket_template
 
 
 def ticket_summary(d: Deal) -> None:
-    shift = f"{d.shift:+.2f} {d.unit}"
+    shift = f"{fmt(d.shift, '+.2f')} {d.unit}"
     stats(
         Metric(
             "Incremental xVA",
@@ -40,7 +42,7 @@ def ticket_summary(d: Deal) -> None:
             usd(d.standalone.xva.total, full=True, signed=True),
             "No existing trades",
         ),
-        Metric("Indicative all-in", quote(d.quote, d.trade.product), shift + " vs fair", "accent"),
+        Metric("Indicative all-in", offer(d.quote, d.trade.product), shift + " vs fair", "accent"),
         hero=True,
     )
 
@@ -78,16 +80,28 @@ def comparison(ws: Workspace, d: Deal) -> None:
 def all_in(ws: Workspace, d: Deal) -> None:
     product = d.trade.product
     title("Break-even quote", tag="Bank side")
+    option = product == "SWPT"
+    unit = {"IRS": "Fixed rate", "SWPT": "Premium", "FX": "USD per EUR"}[product]
     table(
-        ["Indicative", "Fixed rate" if product == "IRS" else "USD per EUR"],
+        ["Indicative", unit],
         [
-            ("Ticket", quote(d.trade.strike, product)),
-            ("Fair", quote(d.fair, product)),
-            ("PV per " + ("bp" if product == "IRS" else "pip"), usd(d.pv01, full=True)),
-            ("All-in", cell(quote(d.quote, product), "accent")),
+            ("Strike" if option else "Ticket", quote(d.trade.strike, product)),
+            ("Fair", offer(d.fair, product)),
+            (
+                {"IRS": "PV per bp", "SWPT": "1 bp of notional", "FX": "PV per pip"}[product],
+                usd(d.pv01, full=True),
+            ),
+            ("All-in", cell(offer(d.quote, product), "accent")),
         ],
         total=True,
     )
+    if option:
+        note(
+            f"The bank {'pays' if d.trade.direction == 1 else 'asks'} at "
+            f"{'most' if d.trade.direction == 1 else 'least'} {usd(d.quote * d.pv01 * 1e4, full=True)}. "
+            "A premium settles today and leaves the exposure unchanged, so this quote needs no further solve."
+        )
+        return
     if ws.solution is None:
         if st.button(
             "Solve with repricing", key="root-find", width="stretch", icon=":material/functions:"
@@ -101,7 +115,9 @@ def all_in(ws: Workspace, d: Deal) -> None:
             note("The indicative quote holds xVA at the ticket strike.")
     if ws.solution is not None:
         s = ws.solution
-        note(f"Solved {quote(s.quote, product)}  ·  {s.shift:+.3f} {d.unit} vs fair", "info")
+        note(
+            f"Solved {quote(s.quote, product)}  ·  {fmt(s.shift, '+.3f')} {d.unit} vs fair", "info"
+        )
         note(f"{s.iterations} repricings · USD {abs(s.residual):,.3f} absolute residual")
         if st.button("Use solved strike", key="use-solved", width="stretch"):
             st.session_state["proposed_strike"] = (ws.revision, replace(d.trade, strike=s.quote))
@@ -138,13 +154,11 @@ def detail(d: Deal) -> None:
 
 def conventions(d: Deal) -> None:
     with st.expander("Quote conventions and simulation details"):
-        side = "pays fixed" if d.trade.product == "IRS" else "buys EUR"
-        opposite = "receives fixed" if d.trade.product == "IRS" else "sells EUR"
-        unit = (
-            "one basis point in the fixed coupon"
-            if d.trade.product == "IRS"
-            else "one pip in USD per EUR"
-        )
+        side, opposite, unit = {
+            "IRS": ("pays fixed", "receives fixed", "one basis point in the fixed coupon"),
+            "SWPT": ("buys the option", "sells it", "one basis point of notional in the premium"),
+            "FX": ("buys EUR", "sells EUR", "one pip in USD per EUR"),
+        }[d.trade.product]
         note(
             f"All values are from the bank’s perspective. A positive ΔxVA adds value. "
             f"The bank {side} for sign +1 and {opposite} for sign −1. "
@@ -153,9 +167,14 @@ def conventions(d: Deal) -> None:
         st.latex(
             r"K_{\rm ind}=K_{\rm fair}+10^{-4}\,s\,\frac{\mathrm{xVA}_{\rm after}-\mathrm{xVA}_{\rm before}}{\mathrm{PV01}}"
         )
+        solved = (
+            "Clean value excludes the premium. "
+            if d.trade.product == "SWPT"
+            else "The solver reprices the portfolio until clean trade PV plus incremental xVA is zero within tolerance. "
+        )
         note(
-            "The solver reprices the portfolio until clean trade PV plus incremental xVA is zero within tolerance. "
-            "KVA and liquidity charges reflect internal assumptions. Neither sales margin nor execution costs are included."
+            solved
+            + "KVA and liquidity charges reflect internal assumptions. Neither sales margin nor execution costs are included."
         )
         lo, hi = d.uncertainty.lower, d.uncertainty.upper
         note(

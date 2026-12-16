@@ -4,16 +4,17 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import replace
-from typing import Literal, cast
+from math import isnan
+from typing import Any, Literal, cast
 
 import streamlit as st
 
-from xva_app.design import note, pct, quote, title, usd
+from xva_app.design import fmt, life, note, offer, pct, quote, title, usd
 from xva_app.state import Workspace
 from xva_core.domain import CSA, Agreement, Book, Credit, Trade
 from xva_core.engine.credit import model_for
 from xva_core.portfolios import next_id
-from xva_core.pricing import par_rate
+from xva_core.pricing import implied_vol, par_rate, premium
 
 
 def csa_name(csa: CSA) -> str:
@@ -133,6 +134,83 @@ def entity(book: Book, default: Trade, key: str) -> Agreement:
     return existing or Agreement(net, cp)
 
 
+# Bank side by product, with the direction and option type behind each label.
+SIDES: dict[str, dict[str, tuple[int, Literal["", "Payer", "Receiver"]]]] = {
+    "IRS": {"Pay fixed": (1, ""), "Receive fixed": (-1, "")},
+    "SWPT": {
+        "Buy payer": (1, "Payer"),
+        "Sell payer": (-1, "Payer"),
+        "Buy receiver": (1, "Receiver"),
+        "Sell receiver": (-1, "Receiver"),
+    },
+    "FX": {"Buy EUR": (1, ""), "Sell EUR": (-1, "")},
+}
+NAMES = {"IRS": "Swap", "SWPT": "Swaption", "FX": "FX forward"}
+
+
+def _years(box: Any, name: str, low: float, value: float, step: float, key: str) -> float:
+    return float(box.number_input(name, low, 50.0, float(value), step, format="%g", key=key))
+
+
+def _interval(box: Any, terms: Trade | None, key: str) -> float:
+    interval = float(terms.frequency) if terms else 0.5
+    options = sorted({1 / 12, 0.25, 0.5, 1.0, interval})
+    return float(
+        box.selectbox(
+            "Payment interval",
+            options,
+            index=options.index(interval),
+            format_func=lambda x: f"{x * 12:g} months",
+            key=key,
+        )
+    )
+
+
+def _dates(
+    box: Any, product: str, original: Trade, terms: Trade | None, key: str
+) -> tuple[float, float, float]:
+    """Return maturity, payment interval and start. The box sits beside the notional."""
+    if product == "SWPT":
+        begin = terms.start if terms else 1.0
+        length = round(terms.maturity - terms.start, 10) if terms else 5.0
+        expiry = _years(box, "Expiry (years)", 1 / 366, begin, 0.25, key + "-expiry")
+        a, b = st.columns(2)
+        length = _years(a, "Swap tenor (years)", 1 / 12, length, 1.0, key + "-tenor")
+        return round(expiry + length, 10), _interval(b, terms, key + "-period-SWPT"), expiry
+    # After a swaption, go back to the last ticket of this kind or keep the swap tenor.
+    known = terms if original.product == "SWPT" else original
+    years = known.maturity if known else round(original.maturity - original.start, 10)
+    term = _years(box, "Maturity (years)", 1 / 366, years, 0.25, key + "-term")
+    if product == "FX":
+        return term, 0.5, 0.0
+    panel = st.expander("Swap schedule")
+    period = _interval(panel, terms, key + "-period")
+    begin = terms.start if terms else 0.0
+    start = _years(panel, "Forward start (years)", 0.0, begin, 0.25, key + "-start")
+    with panel:
+        note(
+            "Both legs use the same interval. Maturity is measured from today. The last period may be a stub."
+        )
+    return term, period, start
+
+
+def _premium_note(ws: Workspace, trade: Trade) -> None:
+    """Show the premium with the two volatilities a swaption trader compares."""
+    model = model_for(ws.market, ws.settings)
+    fair = premium(trade, model)
+    size = fair * trade.usd_notional(ws.market.spot)
+    note(f"Premium  {offer(fair, trade.product)} · {usd(size, full=True)}", "info")
+    vol = implied_vol(trade, model)
+    parts = [] if isnan(vol) else [f"Normal vol {vol * 1e4:.2f} bp"]
+    fit = ws.market.usd_hw if trade.currency == "USD" else ws.market.eur_hw
+    for p in fit.points:
+        gap = abs(p.expiry - trade.start) + abs(p.tenor - (trade.maturity - trade.start))
+        if p.observed is not None and gap < 1e-6:
+            parts.append(f"{life(trade)} ATM quote {p.observed * 1e4:.2f} bp")
+    if parts:
+        note(" · ".join(parts))
+
+
 def ticket(
     ws: Workspace,
     original: Trade,
@@ -146,11 +224,11 @@ def ticket(
     """Return a fully validated proposal. Nothing here mutates the current book."""
     book = ws.book
     product = cast(
-        Literal["IRS", "FX"],
+        Literal["IRS", "FX", "SWPT"],
         st.segmented_control(
             "Product",
-            ["IRS", "FX"],
-            format_func=lambda x: "Interest rate swap" if x == "IRS" else "FX forward",
+            list(NAMES),
+            format_func=NAMES.__getitem__,
             default=original.product,
             required=True,
             label_visibility="collapsed",
@@ -158,7 +236,7 @@ def ticket(
             key=key + "-product",
         ),
     )
-    ir = product == "IRS"
+    ir = product != "FX"
     # A change of product restores the last ticket of that kind. The EUR notional
     # of a forward must never become the currency of a swap.
     terms = original if product == original.product else (remembered or {}).get(product)
@@ -176,19 +254,21 @@ def ticket(
         )
     credit = dict((previous or book).credits).get(cp, Credit())
     a, b = st.columns([1.37, 1])
-    choices = ["Pay fixed", "Receive fixed"] if ir else ["Buy EUR", "Sell EUR"]
+    choices = list(SIDES[product])
     side = a.selectbox(
         "Bank side",
         choices,
-        index=0 if (terms or original).direction == 1 else 1,
+        index=choices.index(terms.side) if terms else int(original.direction == -1),
         key=key + "-side-" + product,
     )
+    direction, option = SIDES[product][side]
+    rates = terms or (original if original.product != "FX" else None)
     ccy = cast(
         Literal["USD", "EUR"],
         b.selectbox(
             "Notional CCY",
             ["USD", "EUR"] if ir else ["EUR"],
-            index=int(ir and terms is not None and terms.currency == "EUR"),
+            index=int(ir and rates is not None and rates.currency == "EUR"),
             disabled=not ir,
             key=key + "-ccy-" + product,
         ),
@@ -203,39 +283,7 @@ def ticket(
         format="%g",
         key=key + "-size",
     )
-    term = b.number_input(
-        "Maturity (years)",
-        1 / 366,
-        50.0,
-        float(original.maturity),
-        step=0.25,
-        format="%g",
-        key=key + "-term",
-    )
-    start, period = 0.0, 0.5
-    if ir:
-        with st.expander("Swap schedule"):
-            interval = terms.frequency if terms else 0.5
-            options = sorted({1 / 12, 0.25, 0.5, 1.0, float(interval)})
-            period = st.selectbox(
-                "Payment interval",
-                options,
-                index=options.index(interval),
-                format_func=lambda x: f"{x * 12:g} months",
-                key=key + "-period",
-            )
-            start = st.number_input(
-                "Forward start (years)",
-                0.0,
-                50.0,
-                float(terms.start if terms else 0.0),
-                step=0.25,
-                format="%g",
-                key=key + "-start",
-            )
-            note(
-                "Both legs use the same interval. Maturity is measured from today. The last period may be a stub."
-            )
+    term, period, start = _dates(b, product, original, terms, key)
     trade = Trade(
         proposed_id,
         product,
@@ -245,19 +293,26 @@ def ticket(
         size * 1e6,
         term,
         0.0 if ir else 1.0,
-        1 if side == choices[0] else -1,
+        direction,
         period,
         start,
+        option,
     )
     fair = par_rate(trade, model_for(ws.market, ws.settings))
     lock = st.toggle(
-        "Set strike at par" if ir else "Use fair forward",
+        {"IRS": "Set strike at par", "SWPT": "Strike at the forward", "FX": "Use fair forward"}[
+            product
+        ],
         value=at_market,
         key=key + "-par-" + product,
     )
     if lock:
         strike = fair
-        note(("Fixed coupon  " if ir else "USD per EUR  ") + quote(fair, product), "info")
+        note(
+            {"IRS": "Fixed coupon  ", "SWPT": "ATM strike  ", "FX": "USD per EUR  "}[product]
+            + quote(fair, product),
+            "info",
+        )
     else:
         seed = terms.strike if terms is not None and not at_market else fair
         if not (-0.5 <= seed <= 1.0 if ir else 0.0001 <= seed <= 100.0):
@@ -269,7 +324,7 @@ def ticket(
         if ir:
             strike = (
                 st.number_input(
-                    "Fixed coupon (%)",
+                    "Fixed coupon (%)" if product == "IRS" else "Strike (%)",
                     -50.0,
                     100.0,
                     float(seed * 100),
@@ -289,8 +344,16 @@ def ticket(
                 format="%.5f",
                 key=key + "-fx",
             )
-        note(("Par coupon  " if ir else "Fair forward  ") + quote(fair, product))
+        note(
+            {"IRS": "Par coupon  ", "SWPT": "Forward swap rate  ", "FX": "Fair forward  "}[product]
+            + quote(fair, product)
+        )
+    trade = replace(trade, strike=strike)
+    if product == "SWPT":
+        _premium_note(ws, trade)
     with st.expander("Collateral and credit"):
         target, credit = terms_editor(ws, target, credit, key + "-terms-" + cp + "-" + target.name)
-    note(f"{csa_name(target.csa)} · CDS {credit.spread_bp:+g} bp · R {pct(credit.recovery, 0)}")
-    return replace(trade, strike=strike), book.with_terms(target, credit), lock
+    note(
+        f"{csa_name(target.csa)} · CDS {fmt(credit.spread_bp, '+g')} bp · R {pct(credit.recovery, 0)}"
+    )
+    return trade, book.with_terms(target, credit), lock

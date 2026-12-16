@@ -9,7 +9,19 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from xva_app import charts
-from xva_app.design import Metric, cell, note, palette, pct, sections, stats, table, tenor, title
+from xva_app.design import (
+    Metric,
+    cell,
+    fmt,
+    note,
+    palette,
+    pct,
+    sections,
+    stats,
+    table,
+    tenor,
+    title,
+)
 from xva_app.state import Workspace
 from xva_app.views.market_io import model, sources
 from xva_core.curves import HWFit, OISCurve
@@ -18,7 +30,7 @@ from xva_core.pricing import Model, SpotVol, fx_forward_vol
 
 
 def error_text(value: float) -> str:
-    return "<0.0001" if abs(value) < 1e-4 else f"{value:+.4f}"
+    return "<0.0001" if abs(value) < 1e-4 else fmt(value, "+.4f")
 
 
 def _curve_rows(curve: OISCurve) -> list[tuple[str, ...]]:
@@ -162,7 +174,11 @@ def credit(ws: Workspace) -> None:
     stats(
         Metric("Client survival", pct(client.survival(5), 3), "5Y", "accent"),
         Metric("Bank survival", pct(bank.survival(5), 3), "5Y"),
-        Metric("Client recovery", pct(client.recovery, 1), f"CDS shift {terms.spread_bp:+.1f} bp"),
+        Metric(
+            "Client recovery",
+            pct(client.recovery, 1),
+            f"CDS shift {fmt(terms.spread_bp, '+.1f')} bp",
+        ),
         Metric("Bank recovery", pct(bank.recovery, 1), "Model input"),
     )
     p = palette()
@@ -279,7 +295,7 @@ def fx_forwards(ws: Workspace) -> None:
     table(
         ["Term", "Observed", "Parity", "Δ pips"],
         [
-            (tenor(x), f"{y:.5f}", f"{z:.5f}", f"{(z - y) * 1e4:+.2f}")
+            (tenor(x), f"{y:.5f}", f"{z:.5f}", fmt((z - y) * 1e4, "+.2f"))
             for x, y, z in zip(t, observed, parity, strict=True)
         ],
         height=258,
@@ -333,7 +349,7 @@ def fx_volatility(ws: Workspace, v: Model) -> None:
                 pct(y, 3),
                 pct(z, 3),
                 pct(float(spot.at(np.nextafter(x, 0))), 3),
-                f"{(z - s) * 100:+.2f} pp",
+                f"{fmt((z - s) * 100, '+.2f')} pp",
                 error_text((z - y) * 1e4),
             )
             for x, y, z, s in zip(atm.times, quoted, fitted, average, strict=True)
@@ -367,7 +383,7 @@ def fx(ws: Workspace) -> None:
     stats(
         Metric("EUR/USD spot", f"{m.spot:.5f}", "USD per EUR", "accent"),
         Metric("1Y forward", f"{m.fx_forward(1):.5f}", "Zero basis"),
-        Metric("1Y carry", f"{(m.fx_forward(1) - m.spot) * 1e4:+.1f}", "Forward points"),
+        Metric("1Y carry", fmt((m.fx_forward(1) - m.spot) * 1e4, "+.1f"), "Forward points"),
         Metric("1Y Black vol", pct(fx_forward_vol(v, 1), 3), "Includes rates"),
         Metric("Spot volatility", spot_sigma(v.spot_vol), source),
     )
@@ -443,7 +459,7 @@ def matrix(fit: HWFit, metric: str, surface: bool) -> go.Figure:
         colors = [[i / 2, v] for i, v in enumerate(levels)]
         text = np.array(
             [
-                ["—" if math.isnan(n) else f"{n:+.2f}" if residual else f"{n:.2f}" for n in row]
+                ["—" if math.isnan(n) else fmt(n, "+.2f") if residual else f"{n:.2f}" for n in row]
                 for row in z
             ]
         )
@@ -552,7 +568,7 @@ def swaptions(ws: Workspace) -> None:
         for x in fit.points:
             values = [f"{v * 1e4:.3f}" if v is not None else "—" for v in (x.observed, x.fitted)]
             err = (
-                cell(f"{x.residual_bp:+.3f}", "blue" if x.residual_bp > 0 else "negative")
+                cell(fmt(x.residual_bp, "+.3f"), "blue" if x.residual_bp > 0 else "negative")
                 if x.residual_bp is not None
                 else "—"
             )

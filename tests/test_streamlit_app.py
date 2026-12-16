@@ -170,6 +170,51 @@ def test_switching_product_keeps_each_ticket_in_its_own_currency() -> None:
     assert a.session_state["desk"].deal.trade == euro
 
 
+def test_swaption_ticket_quotes_a_premium_and_books() -> None:
+    a = launch()
+    view(a, "Deal pricing")
+    product = "ticket-0-0-product"
+    swap = a.session_state["desk"].deal.trade
+    a.segmented_control(key=product).set_value("SWPT").run()
+    success(a)
+    d = a.session_state["desk"].deal
+    assert (d.trade.side, d.trade.currency) == ("Buy payer", "USD")
+    assert (d.trade.start, d.trade.maturity, d.trade.notional) == (1, 6, swap.notional)
+    page = text(a)
+    for shown in (
+        f"{d.fair * 1e4:,.2f} bp",
+        f"{d.quote * 1e4:,.2f} bp",
+        "ATM quote",
+        "pays at most",
+    ):
+        assert shown in page
+    assert "root-find" not in [b.key for b in a.button]
+    a.selectbox(key="ticket-0-0-side-SWPT").set_value("Sell receiver").run()
+    a.number_input(key="ticket-0-0-expiry").set_value(0.5).run()
+    a.number_input(key="ticket-0-0-tenor").set_value(10.0).run()
+    success(a)
+    t = a.session_state["desk"].deal.trade
+    assert (t.direction, t.option, t.start, t.maturity) == (-1, "Receiver", 0.5, 10.5)
+    assert "asks at least" in text(a)
+    # The swap comes back with its own maturity, then the option with its own side.
+    a.segmented_control(key=product).set_value("IRS").run()
+    success(a)
+    assert a.session_state["desk"].deal.trade == swap
+    a.segmented_control(key=product).set_value("SWPT").run()
+    success(a)
+    assert a.session_state["desk"].deal.trade == t
+    a.button(key="book-ticket").click().run()
+    success(a)
+    assert a.session_state["desk"].book.trades[-1] == t
+    view(a, "Portfolio")
+    a.segmented_control(key="filter-product").set_value("SWPT").run()
+    success(a)
+    assert "6M × 10Y" in text(a)
+    view(a, "SA-CCR")
+    a.pills(key="section-capital").set_value("Set details").run()
+    success(a)
+
+
 def test_invalid_ticket_cannot_replace_the_book() -> None:
     a = launch()
     view(a, "Deal pricing")

@@ -7,6 +7,7 @@ from xva_app import charts
 from xva_app.design import (
     Metric,
     amount_change,
+    fmt,
     money,
     note,
     palette,
@@ -182,7 +183,7 @@ def credit_stress(ws: Workspace) -> None:
                 Metric(
                     "CVA change",
                     usd(delta, signed=True, full=True),
-                    f"β {result.beta:+.2f}",
+                    f"β {fmt(result.beta, '+.2f')}",
                     signed(delta),
                 ),
                 Metric("Independent", usd(result.base, full=True), "Base CVA"),

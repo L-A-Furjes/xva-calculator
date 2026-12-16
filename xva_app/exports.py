@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from xva_app.design import note, stamp, title, usd
+from xva_app.design import life, note, stamp, title, usd
 from xva_app.scenarios import scenarios
 from xva_app.state import Workspace, get_deal
 from xva_core.storage import portfolio_csv, profile_csv, scenario_json
@@ -55,7 +55,7 @@ def exports(ws: Workspace) -> None:
                 assert ws.draft
                 t = ws.draft[1]
             note(
-                f"Proposal {t.id} · {t.counterparty} · {t.side} · {t.notional:,.2f} {t.currency} · {t.maturity:g} years"
+                f"Proposal {t.id} · {t.counterparty} · {t.side} · {t.notional:,.2f} {t.currency} · {life(t)}"
             )
         else:
             note(
