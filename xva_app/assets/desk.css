@@ -379,3 +379,27 @@ button[kind^=primary]:focus-visible,.x-scroll:focus-visible { outline:2px solid 
 @media (max-width:430px) {
   .katex-display .katex {font-size:clamp(13px,3.8vw,16px);}
 }
+
+/* Guided example. The current step stays visible while its panel scrolls below. */
+.st-key-tour,.st-key-tour-offer {
+  background:var(--x-paper); border:var(--x-hair); border-left:3px solid var(--x-teal);
+  border-radius:8px; padding:11px 14px;
+}
+:has(> .st-key-tour-slot) { position:sticky; top:8px; z-index:20; }
+.st-key-tour { box-shadow:0 8px 22px -12px rgb(0 0 0 / 45%); }
+.x-tour { font-family:var(--x-ui); font-size:13px; line-height:1.5; color:var(--x-muted); margin:0; }
+.x-tour b { color:var(--x-text); font-weight:600; }
+.x-tour small { font:500 11.5px var(--x-mono); color:var(--x-teal); margin-right:9px; }
+.x-tour p { margin:3px 0 0; padding:0; font-size:13px; }
+:is(.st-key-tour,.st-key-tour-offer) button { min-height:31px; padding-block:0; }
+:is(.st-key-tour,.st-key-tour-offer) button p { font-size:12px; }
+:is(.st-key-tour,.st-key-tour-offer) > :has(.x-tour) { flex:1 1 0!important; min-width:0; }
+[class*="st-key-panel-"] { scroll-margin:110px 0 16px; }
+@media (max-width:728px) {
+  .st-key-tour > :has(.x-tour),.st-key-tour-offer > :has(.x-tour) { flex-basis:100%!important; }
+  .st-key-tour { padding:9px 12px; row-gap:8px; }
+  .x-tour,.x-tour p { font-size:12.5px; line-height:1.45; }
+  [class*="st-key-panel-"] { scroll-margin-top:178px; }
+}
+.st-key-tour-close button { border:0; background:transparent; padding-inline:4px; color:var(--x-muted); }
+.st-key-tour-close button p { position:absolute; width:1px; overflow:hidden; clip-path:inset(50%); }

@@ -88,6 +88,14 @@ def current() -> Workspace:
     return st.session_state["desk"]
 
 
+def reopen() -> None:
+    """Return to the opening example with untouched ticket controls."""
+    st.session_state["desk"] = _demo()
+    st.session_state["ticket_serial"] = st.session_state.get("ticket_serial", 0) + 1
+    for key in ("package", "proposed_strike"):
+        st.session_state.pop(key, None)
+
+
 def navigate(page: str) -> None:
     st.session_state["view"] = page
 

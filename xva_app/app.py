@@ -13,6 +13,7 @@ if (checkout := str(Path(__file__).resolve().parents[1])) not in sys.path:
 from xva_app.design import ASSETS, footer, inject
 from xva_app.shell import shell
 from xva_app.state import current
+from xva_app.tour import guide, invitation
 from xva_app.views.analytics import analytics
 from xva_app.views.capital import capital
 from xva_app.views.dealing import dealing
@@ -41,7 +42,12 @@ def main() -> None:
         for key in list(st.session_state):
             if isinstance(key, str) and key.startswith(prefix):
                 st.session_state[key] = st.session_state[key]
+    # The ticket can change below, so describe it once the page is complete.
+    active = st.session_state.get("tour") is not None
+    above = st.container(key="tour-slot") if active else None
     if page == "Overview":
+        if above is None:
+            invitation(ws)
         overview(ws)
     elif page == "Methods":
         methods(ws)
@@ -59,6 +65,9 @@ def main() -> None:
         portfolio(ws)
     elif page == "Deal pricing":
         dealing(ws)
+    if above is not None:
+        with above:
+            guide(ws, page)
     footer()
 
 

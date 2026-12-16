@@ -35,7 +35,7 @@ flowchart LR
 | Regulatory | [capital](../xva_core/capital) | Signed effective notionals, add-ons, RC, multiplier, PFE, cap and set EAD |
 | Decision | [deal.py](../xva_core/deal.py), [risk.py](../xva_core/risk.py), [diagnostics.py](../xva_core/diagnostics.py) | Three-book comparison, quote solving, scenarios, sensitivities, marginal contributions and wrong-way stress |
 | Persistence | [storage.py](../xva_core/storage.py), [reporting](../xva_core/reporting) | Position tables, synthetic replay, CSV, PDF and Excel bytes |
-| Application | [app.py](../xva_app/app.py), [state.py](../xva_app/state.py), [views](../xva_app/views) | Routing, validated session changes, lazy analysis, ticket and downloads |
+| Application | [app.py](../xva_app/app.py), [state.py](../xva_app/state.py), [views](../xva_app/views), [tour.py](../xva_app/tour.py) | Routing, validated session changes, lazy analysis, ticket, downloads and the guided example |
 | Presentation | [design.py](../xva_app/design.py), [charts.py](../xva_app/charts.py), [desk.css](../xva_app/assets/desk.css) | Formatting, colour roles, tables, reusable plots and layout |
 
 ## One valuation from Python
@@ -79,8 +79,9 @@ A shock returns changes from the base. The profile on an impact contains the str
 1. A new browser session receives its own copy of the pre-valued public demo from `st.cache_data`. Only that deterministic demo enters the shared Streamlit data cache. Imported files, edits, fitted markets, reports and risk results remain session-specific.
 2. A chart selector renders the stored result. Changing an input in a form waits for submission. Applying settings, booking a trade or running a market change first constructs and validates a candidate valuation. Only a successful valuation replaces the session workspace. A failed portfolio edit leaves the previous book intact.
 3. A ticket runs in a separate preview. Valid changes reprice it without booking. Invalid edits prevent the previous proposal being presented as current. Rerunning the same book preserves ticket terms. Replacing the book or market starts a new proposal.
-4. A new committed valuation clears dependent scenarios, sensitivities, comparisons, solver results and downloads. Expensive investigations run when requested. A failed shock is disclosed. A report requesting an incomplete family fails until the inputs are corrected or that section is omitted.
-5. The grid fingerprint hashes simulation dates, evaluation dates, seed and count. The valuation fingerprint also captures economic inputs. [Report validation](../xva_core/reporting/validation.py) checks matching runs and consistent ticket books. These short identifiers are for reconciliation, without authentication or confidentiality guarantees.
+4. The guided example reads its figures from the priced ticket. It stops when the book or the ticket no longer match the opening ones, and only its **Restart** button restores them.
+5. A new committed valuation clears dependent scenarios, sensitivities, comparisons, solver results and downloads. Expensive investigations run when requested. A failed shock is disclosed. A report requesting an incomplete family fails until the inputs are corrected or that section is omitted.
+6. The grid fingerprint hashes simulation dates, evaluation dates, seed and count. The valuation fingerprint also captures economic inputs. [Report validation](../xva_core/reporting/validation.py) checks matching runs and consistent ticket books. These short identifiers are for reconciliation, without authentication or confidentiality guarantees.
 
 ## Position files and replay
 

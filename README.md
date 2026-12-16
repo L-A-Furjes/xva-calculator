@@ -25,7 +25,7 @@ python -I -c "import xva_core.engine, xva_app.views"
 streamlit run xva_app/app.py
 ```
 
-Open [localhost:8501](http://localhost:8501). The first page is already valued. For PowerShell, private workbook setup, Community Cloud and rollback see the [operator guide](guide/deployment.md).
+Open [localhost:8501](http://localhost:8501). The first page is already valued. **Follow the trade** explains the opening example in five steps. For PowerShell, private workbook setup, Community Cloud and rollback see the [operator guide](guide/deployment.md).
 
 For a terminal run, the following commands reproduce the default price and optionally write the PDF, Excel, CSV and replay files into an ignored directory.
 

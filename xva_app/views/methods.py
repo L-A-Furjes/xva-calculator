@@ -4,6 +4,7 @@ import streamlit as st
 
 from xva_app.design import GITHUB, Metric, note, pct, sections, stats, table, title, usd
 from xva_app.state import Workspace
+from xva_app.tour import start
 from xva_app.views.capital import BASEL
 from xva_core import __version__
 
@@ -73,6 +74,14 @@ def reading(ws: Workspace) -> None:
             "or the USD present value of one FX pip. The bank sign is positive for paying fixed or buying EUR. "
             "Solve with repricing updates the adjustment at each trial strike. A swaption quotes its premium in basis points "
             "of notional. The bank pays at most its adjusted value, or asks at least that amount when it sells."
+        )
+        st.button(
+            "Follow the opening example",
+            key="tour-restart-methods",
+            icon=":material/arrow_forward:",
+            icon_position="right",
+            on_click=start,
+            help="Restores the opening portfolio and ticket if they have changed.",
         )
 
 
