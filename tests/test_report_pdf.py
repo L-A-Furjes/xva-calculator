@@ -162,6 +162,22 @@ def test_fx_ticket_has_its_own_grid_and_terms(base_run: Result) -> None:
     assert deal.before.run_id in page and "revised terms" in page
 
 
+def test_swaption_book_and_premium_ticket(demo_market: Market, fast: Settings) -> None:
+    r = value(preset("Rate options", demo_market), demo_market, fast)
+    option = replace(r.book.trades[0], id="SWPT-NEW", direction=1)
+    deal = incremental(r.book, option, demo_market, fast)
+    pages = _read(pdf_report(r, deal))
+    body = " ".join(pages)
+    register = next(page for page in pages if "Trade register" in page)
+    for shown in ("SWAPTIONS", "SWPT · Sell payer", "USD · 1Y × 5Y"):
+        assert shown in register
+    ticket = next(page for page in pages if "Incremental pricing" in page)
+    assert "FAIR PREMIUM" in ticket and "USD / NOTIONAL BP" in ticket and "4,000.00" in ticket
+    assert f"{deal.quote * 1e4:,.2f} bp" in ticket and "The bank pays at most" in ticket
+    for leg in r.sets["AST-01"].capital.legs:
+        assert f"{leg.delta:+.4g}" in body
+
+
 @pytest.mark.parametrize("source", [SNAPSHOT, CUSTOM, "Unknown"])
 def test_no_private_market_or_derivative_is_rendered(
     base_run: Result, ticket: Deal, source: str, monkeypatch: pytest.MonkeyPatch

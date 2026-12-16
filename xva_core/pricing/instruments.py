@@ -10,6 +10,7 @@ from numpy.typing import ArrayLike
 from xva_core.domain import EVENT_DECIMALS, Trade, event_year
 
 from .rates import TIME_TOL, Array, Bonds, Indices, Model, States, discount_factors
+from .swaption import Exercise, normal_vol
 
 # A 1 MiB temporary bond matrix fits in cache even with daily margin events.
 _BLOCK_VALUES = 131_072
@@ -40,7 +41,10 @@ def _terms(trade: Trade, model: Model) -> tuple[float, float]:
 
 
 def par_rate(trade: Trade, model: Model) -> float:
-    """Fair fixed coupon in decimals or outright forward in USD per EUR."""
+    """Fair fixed coupon in decimals or outright forward in USD per EUR.
+
+    For a swaption this is the forward rate of the underlying swap.
+    """
     return _terms(trade, model)[0]
 
 
@@ -49,8 +53,40 @@ def pv01(trade: Trade, model: Model) -> float:
     return _terms(trade, model)[1] * 1e-4
 
 
+def premium(trade: Trade, model: Model) -> float:
+    """Value of a swaption to its holder today, per unit of notional."""
+    dates = schedule(trade)
+    curve = model.rates(trade.currency)[0]
+    unit, *bonds = discount_factors(curve, np.append(trade.start, dates))[:, None, None]
+    today = np.zeros((1, 1))
+    value = Exercise(trade, dates, model).value(today[0], today, unit, bonds)
+    return max(float(value[0, 0]), 0.0)
+
+
+def implied_vol(trade: Trade, model: Model) -> float:
+    """Normal volatility that reproduces a swaption premium. NaN without time value."""
+    forward, annuity = _terms(trade, model)
+    amount = premium(trade, model) * trade.usd_notional(model.spot) / annuity
+    sign = 1.0 if trade.option == "Payer" else -1.0
+    return normal_vol(amount, forward, trade.strike, trade.start, sign)
+
+
+def quotation(trade: Trade, model: Model) -> tuple[float, float]:
+    """Fair quote and the unsigned USD value of one bp or pip of that quote.
+
+    A swap quotes its coupon and a forward its outright. A swaption quotes its
+    premium as a share of notional, settled today.
+    """
+    if trade.product == "SWPT":
+        return premium(trade, model), trade.usd_notional(model.spot) * 1e-4
+    par, scale = _terms(trade, model)
+    return par, scale * 1e-4
+
+
 def clean_pv(trade: Trade, model: Model) -> float:
     """XVA-free USD inception PV. The initial accrued amount is zero."""
+    if trade.product == "SWPT":
+        return trade.direction * trade.usd_notional(model.spot) * premium(trade, model)
     par, scale = _terms(trade, model)
     return trade.direction * scale * (par - trade.strike)
 
@@ -60,7 +96,8 @@ def cashflows(trade: Trade, states: States) -> Array:
 
     A floating coupon compounds the overnight rate over its own period and is
     only known at payment. The USD equivalent of an EUR coupon uses spot at
-    payment. Use these amounts only at settlement.
+    payment. Use these amounts only at settlement. A swaption pays the coupons
+    of its swap on the paths where the holder exercised.
     """
     ends = schedule(trade)
     events = np.append(trade.start, ends)
@@ -81,6 +118,9 @@ def cashflows(trade: Trade, states: States) -> Array:
         cash -= trade.strike * np.diff(events)[:, None]
         if trade.currency == "EUR":
             cash *= states.spot[rows[1:]]
+    if trade.product == "SWPT":
+        exercise = Exercise(trade, ends, states.model)
+        cash *= exercise.sign * exercise.decide(states.factor(trade.currency)[rows[0]])
     cash *= trade.direction * trade.notional
     return cash
 
@@ -139,6 +179,33 @@ def _swap(
         result *= states.spot[rows]
 
 
+def _swaption(
+    trade: Trade,
+    states: States,
+    rows: Indices,
+    result: Array,
+    before_payment: bool,
+    accrued_only: bool,
+) -> None:
+    """Value the option until expiry, then the swap on the paths that entered it."""
+    dates = schedule(trade)
+    exercise = Exercise(trade, dates, states.model)
+    factor = states.factor(trade.currency)
+    stop = int(np.searchsorted(states.event_times[rows], event_year(trade.start)))
+    if stop and not accrued_only:
+        live = rows[:stop]
+        bonds = Bonds(states, trade.currency, live)
+        payments = (bonds.at(t) for t in dates)
+        result[:stop] = exercise.value(bonds.times, factor[live], bonds.at(trade.start), payments)
+        if trade.currency == "EUR":
+            result[:stop] *= states.spot[live]
+    if stop < len(rows):
+        # The holder decided once, on the factor seen at expiry.
+        entered = exercise.decide(factor[_accrual_row(trade, states, trade.start)])
+        _swap(trade, states, rows[stop:], result[stop:], before_payment, accrued_only)
+        result[stop:] *= exercise.sign * entered
+
+
 def _value(
     trade: Trade,
     states: States,
@@ -172,8 +239,9 @@ def _value(
     for start in range(0, live, block_size):
         span = slice(start, min(start + block_size, live))
         active = rows[span]
-        if trade.product == "IRS":
-            _swap(trade, states, active, values[span], before_payment, accrued_only)
+        if trade.product != "FX":
+            value = _swap if trade.product == "IRS" else _swaption
+            value(trade, states, active, values[span], before_payment, accrued_only)
         elif not accrued_only:
             values[span] = states.spot[active] * Bonds(states, "EUR", active).at(trade.maturity)
             values[span] -= trade.strike * Bonds(states, "USD", active).at(trade.maturity)

@@ -11,6 +11,8 @@ from pathlib import Path
 
 import streamlit as st
 
+from xva_core.domain import Trade
+
 ASSETS = Path(__file__).with_name("assets")
 MARK = b64encode((ASSETS / "mark.svg").read_bytes()).decode()
 GITHUB = "https://github.com/L-A-Furjes/xva-calculator"
@@ -89,16 +91,27 @@ def usd(n: float, *, signed: bool = False, full: bool = False, places: int = 2) 
     return f"{prefix}${a:,.0f}"
 
 
+def fmt(n: float, spec: str) -> str:
+    """Format a number with the same minus sign as the USD amounts."""
+    return format(n, spec).replace("-", "−")
+
+
 def signed(n: float) -> str:
     return "positive" if n >= 0.5 else "negative" if n <= -0.5 else ""
 
 
 def pct(n: float, places: int = 2) -> str:
-    return f"{n:.{places}%}"
+    return fmt(n, f".{places}%")
 
 
 def quote(n: float, product: str) -> str:
-    return pct(n, 4) if product == "IRS" else f"{n:.5f}"
+    """Strike of a trade, as a coupon or as USD per EUR."""
+    return f"{n:.5f}" if product == "FX" else pct(n, 4)
+
+
+def offer(n: float, product: str) -> str:
+    """Price of a ticket. A swaption quotes its premium in bp of notional."""
+    return f"{n * 1e4:,.2f} bp" if product == "SWPT" else quote(n, product)
 
 
 def tenor(years: float) -> str:
@@ -114,6 +127,13 @@ def tenor(years: float) -> str:
     if 0 < years < 1 / 12:
         return f"{years * 365:.2f}".rstrip("0").rstrip(".") + "D"
     return f"{years:.2f}".rstrip("0").rstrip(".") + "Y"
+
+
+def life(t: Trade) -> str:
+    """Time to maturity, or expiry into swap tenor as a swaption is quoted."""
+    if t.product == "SWPT":
+        return f"{tenor(t.start)} × {tenor(t.maturity - t.start)}"
+    return tenor(t.maturity)
 
 
 def horizon(years: float) -> str:

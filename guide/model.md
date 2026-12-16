@@ -8,6 +8,7 @@ The bank reports in USD. Positive value means an asset to the bank. All marks ar
 |---|---|
 | Rates | One OIS curve per currency for projection and discounting, USD SOFR and EUR €STR |
 | IRS | Constant principal, overnight rate compounded over each period and paid in arrears on the same dates as fixed coupons |
+| Swaption | European option to enter the swap above on its start date, settled into that swap. The premium is paid today |
 | FX forward | Deliverable EUR against USD. Spot and strike are USD per EUR. The EUR amount is the notional |
 | Dates | Year fractions from today, start at or after zero, short final period permitted |
 | Settlement | No payment lag. A mark at a cash-flow date excludes the payment unless `before_payment=True` |
@@ -137,6 +138,28 @@ K_{par}=\frac{P(0,T_0)-P(0,T_n)}{\mathcal A},
 \qquad \mathcal A=\sum_j\alpha_jP(0,T_j).
 $$
 
+## European swaptions
+
+A bought payer lets the bank enter the payer swap of the previous section at $T_0$. A bought receiver lets it enter the opposite swap. Settlement is physical, so an exercised option leaves a live swap until $T_n$. The premium is paid today and stays outside the exposure.
+
+Let $c_k=K\alpha_k$ for each coupon, plus one on the last date. Exercising a payer is worth $1-\sum_kc_kP(T_0,T_k)$. A single factor moves all these bonds in the same direction, so one level $x^*$ separates exercise from abandonment. This is [Jamshidian's decomposition](https://doi.org/10.1111/j.1540-6261.1989.tb02413.x). With $\omega=+1$ for a payer and $-1$ for a receiver, the [value to the holder](../xva_core/pricing/swaption.py) per unit of principal is
+
+$$
+V_t=\omega\Big[P(t,T_0)\,\Phi(\omega d_t)-\sum_{k=1}^nc_kP(t,T_k)\,\Phi\big(\omega(d_t-b_kv_t)\big)\Big],
+$$
+
+where $\tau=T_0-t$, $b_k=B_a(T_k-T_0)$ and
+
+$$
+d_t=\frac{1}{v_t}\Big[e^{-a\tau}x_t-\tfrac12\sigma^2B_a(\tau)^2-x^*\Big],\qquad v_t^2=\sigma^2B_{2a}(\tau).
+$$
+
+The numerator holds the mean of $x(T_0)$ under the forward measure of the expiry. Taking $P(\cdot,T_k)$ as numeraire lowers that mean by $b_kv_t^2$, which gives the shift inside each coupon term. An option on a EUR swap is valued in EUR and converted at spot. A strike below zero turns coupons into receipts and still leaves one boundary, because the principal is paid last.
+
+Each path decides once, at $T_0$, from the sign of $\omega(x_{T_0}-x^*)$. The position is then the swap on exercised paths and zero on the others. The decision compares clean values and ignores the holder's own credit, funding and capital costs. Before expiry a bought option cannot have a negative mark and a sold one cannot have a positive mark. After expiry both can go either way.
+
+The ticket converts the premium to a Bachelier volatility through the swap annuity. When the expiry and tenor are on the calibration grid it also shows the quoted ATM volatility, and the difference is the [fit residual](market.md). The model has almost no smile. On the demo market its implied volatility stays within 1.5 bp of the ATM level for strikes up to 200 bp away. Bermudan exercise, cash settlement and a quoted smile are outside this version.
+
 ## FX pricing and volatility
 
 A forward to buy $N$ EUR against USD at strike $K$ has pre-delivery mark
@@ -173,7 +196,9 @@ Let $s=+1$ for paying fixed or buying EUR and $s=-1$ for the opposite side. With
 
 In each case `pv01` equals $10^{-4}U$. It measures a contractual strike change with market curves held fixed. A market IR01 requires an OIS quote shock, curve reconstruction and portfolio repricing.
 
-For signed incremental adjustment $\Delta X$, the frozen-adjustment break-even shift in bp or pips is $s\Delta X/\mathrm{pv01}$. A negative adjustment lowers the bank's payer coupon or EUR bid. An actual change in strike can alter collateral and exposure. The [deal solver](../xva_core/deal.py) therefore offers a separate repricing check of $sU(K_{par}-K)+\Delta X(K)=0$.
+A swaption quotes its premium $\pi$ as a share of notional, with $s=+1$ when the bank buys. Its clean value is $sN\pi$ in USD, where a EUR notional converts at spot, and one bp of notional replaces `pv01`. The bank breaks even at $\pi+s\Delta X/N$. The premium settles today, so moving it changes no exposure and needs no repricing.
+
+For signed incremental adjustment $\Delta X$ on a swap or a forward, the frozen-adjustment break-even shift in bp or pips is $s\Delta X/\mathrm{pv01}$. A negative adjustment lowers the bank's payer coupon or EUR bid. An actual change in strike can alter collateral and exposure. The [deal solver](../xva_core/deal.py) therefore offers a separate repricing check of $sU(K_{par}-K)+\Delta X(K)=0$.
 
 ## Reproducing the checks
 
@@ -181,10 +206,12 @@ Install the optional benchmark dependency for the QuantLib comparisons. The rest
 
 ```bash
 python -m pip install ".[dev,benchmark]"
-python -m pytest -q -s tests/test_pricing_contracts.py tests/test_pricing_dynamics.py
+python -m pytest -q -s tests/test_pricing_contracts.py tests/test_pricing_dynamics.py tests/test_swaptions.py
 ```
 
 The [contract tests](../tests/test_pricing_contracts.py) truncate whole paths after an observation time, change all later state histories and poison the realised discount account. The same-date conditional mark must survive each test. Other checks compare direct cash flows with pre/post jumps and the clean value of a forward-starting swap with [QuantLib's DiscountingSwapEngine](https://github.com/lballabio/QuantLib/blob/master/ql/pricingengines/swap/discountingswapengine.cpp).
+
+The [swaption tests](../tests/test_swaptions.py) compare premiums with a direct integration of the payoff and with [QuantLib's Jamshidian engine](https://github.com/lballabio/QuantLib/blob/master/ql/pricingengines/swaption/jamshidianswaptionengine.cpp). On every path and date a payer less a receiver must equal the forward swap. Discounted marks plus cash must keep their initial value on average, before and after exercise.
 
 The [dynamics tests](../tests/test_pricing_dynamics.py) integrate all 25 elements of the innovation covariance by numerical quadrature. They also compare USD and EUR conditional bond prices with [QuantLib HullWhite](https://github.com/lballabio/QuantLib/blob/master/ql/models/shortrate/onefactormodels/hullwhite.cpp) and check martingales in USD. The QuantLib 1.44 run gave a maximum absolute bond error below $8\times10^{-12}$ across 112 comparisons.
 

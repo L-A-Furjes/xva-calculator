@@ -9,10 +9,10 @@ from math import fsum
 
 import numpy as np
 
-from xva_core.capital import CapitalResult, saccr
+from xva_core.capital import CapitalResult, saccr, supervisory_deltas
 from xva_core.curves import Market
 from xva_core.domain import Agreement, Book, Credit, Settings, Trade
-from xva_core.pricing import Model, clean_pv, simulate
+from xva_core.pricing import Model, clean_pv, par_rate, simulate
 
 from .collateral import initial_vm, replacement, target, variation_margin
 from .credit import Weights, credit_curves, model_for, weights
@@ -146,6 +146,8 @@ class _Portfolio:
         self.trades: dict[str, _TradeSums] = {}
         self.sets: dict[str, _Set] = {}
         mtms = {t.id: clean_pv(t, model) for t in book.trades}
+        forwards = {t.id: par_rate(t, model) for t in book.trades if t.product == "SWPT"}
+        deltas = supervisory_deltas(book.trades, forwards)
         for t in book.trades:
             self.trades[t.id] = _TradeSums(
                 mtms[t.id], np.zeros(len(grid.evaluations)), np.zeros(len(grid.nodes))
@@ -155,7 +157,7 @@ class _Portfolio:
         for a in book.active:
             trades = book.for_set(a.name)
             value = fsum(mtms[t.id] for t in trades)
-            reg = saccr(trades, mtms, a.csa, market.spot, initial_vm(value, a.csa))
+            reg = saccr(trades, mtms, a.csa, market.spot, initial_vm(value, a.csa), deltas)
             terms = dict(book.credits)[a.counterparty]
             if terms not in credits:
                 credits[terms] = weights(grid, *credit_curves(market, terms, settings), settings)

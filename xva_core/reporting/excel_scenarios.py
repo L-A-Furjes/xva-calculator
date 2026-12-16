@@ -32,7 +32,8 @@ def ticket(book: Workbook, result: Result, deal: Deal) -> None:
     base = deal.before.book
     csa = base.agreement(trade.netting_set).csa
     credit = dict(base.credits)[trade.counterparty]
-    fixed = trade.product == "IRS"
+    fixed = trade.product != "FX"
+    option = trade.product == "SWPT"
     strike = RATE if fixed else PRICE
     w = max(money_width(result), money_width(deal.after))
     tab = Tab(
@@ -157,7 +158,7 @@ def ticket(book: Workbook, result: Result, deal: Deal) -> None:
     tab.header(
         29,
         (
-            "Fair strike",
+            "Fair premium" if option else "Fair strike",
             f"USD per {'bp' if fixed else 'pip'}",
             f"Shift ({deal.unit})",
             "Quote",
@@ -187,7 +188,12 @@ def ticket(book: Workbook, result: Result, deal: Deal) -> None:
     )
     tab.note(
         33,
-        "The quote holds incremental xVA fixed at the ticket strike. The confidence interval applies to incremental xVA in USD.",
+        (
+            "Premiums are shares of notional settled today. "
+            if option
+            else "The quote holds incremental xVA fixed at the ticket strike. "
+        )
+        + "The confidence interval applies to incremental xVA in USD.",
     )
     tab.note(
         34,

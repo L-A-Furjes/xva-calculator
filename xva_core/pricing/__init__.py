@@ -1,8 +1,19 @@
-"""Conditional USD pricing for fixed-for-floating IRS and EUR/USD forwards."""
+"""Conditional USD pricing for swaps, European swaptions and EUR/USD forwards."""
 
 from .fx_vol import bootstrap_fx_vol, fx_forward_vol
 from .gaussian import simulate
-from .instruments import accrued, cashflows, clean_pv, par_rate, price, pv01, schedule
+from .instruments import (
+    accrued,
+    cashflows,
+    clean_pv,
+    implied_vol,
+    par_rate,
+    premium,
+    price,
+    pv01,
+    quotation,
+    schedule,
+)
 from .rates import Model, SpotVol, States
 
 __all__ = [
@@ -14,9 +25,12 @@ __all__ = [
     "cashflows",
     "clean_pv",
     "fx_forward_vol",
+    "implied_vol",
     "par_rate",
+    "premium",
     "price",
     "pv01",
+    "quotation",
     "schedule",
     "simulate",
 ]

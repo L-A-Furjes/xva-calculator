@@ -17,6 +17,8 @@ TRADE_FIELDS = tuple(field.name for field in fields(Trade))
 CSA_FIELDS = tuple(field.name for field in fields(CSA))
 CREDIT_FIELDS = ("spread_bp", "recovery")
 HEADERS = TRADE_FIELDS + CSA_FIELDS + CREDIT_FIELDS
+# Blank for swaps and forwards, and absent from files saved before version 2.1.
+_OPTIONAL = {"option"}
 
 
 def portfolio_csv(book: Book) -> bytes:
@@ -59,15 +61,15 @@ def import_book(data: bytes, sheet: str | None = None, header_row: int = 1) -> B
     records = read_table(data, sheet=sheet, header_row=header_row)
     if not records or len(records) > 100:
         raise ValueError("Supply a portfolio with 1 to 100 trades.")
-    if set(records[0]) != set(HEADERS):
+    if set(records[0]) | _OPTIONAL != set(HEADERS):
         raise ValueError("Check column names against the downloadable portfolio template.")
     agreements: dict[str, Agreement] = {}
     names: dict[str, Credit] = {}
     trades = []
     for row, r in enumerate(records, start=header_row + 1):
         try:
-            if any(r[field] is None for field in HEADERS):
-                raise ValueError("Every portfolio column is required.")
+            if any(r[field] is None for field in HEADERS if field not in _OPTIONAL):
+                raise ValueError("Every portfolio column except option is required.")
             t = Trade(
                 id=str(r["id"]),
                 product=r["product"],
@@ -80,6 +82,7 @@ def import_book(data: bytes, sheet: str | None = None, header_row: int = 1) -> B
                 direction=_integer(r["direction"]),
                 frequency=_number(r["frequency"]),
                 start=_number(r["start"]),
+                option=r.get("option") or "",
             )
             csa = CSA(
                 _boolean(r["margined"]),

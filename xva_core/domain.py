@@ -10,6 +10,7 @@ from typing import Literal
 
 # A date key, separate from the unrounded contractual accrual fraction.
 EVENT_DECIMALS = 11
+PRODUCTS = {"IRS": "Interest rate swap", "FX": "FX forward", "SWPT": "Swaption"}
 
 
 def event_year(t: float) -> float:
@@ -43,10 +44,14 @@ def label(name: str, value: str, limit: int = 48) -> None:
 
 @dataclass(frozen=True)
 class Trade:
-    """Bank pays fixed or buys EUR for direction +1. Maturity is time from today."""
+    """Bank pays fixed, buys EUR or holds the option for direction +1.
+
+    Maturity is time from today. A swaption expires when its swap starts. The
+    holder of a payer may then pay the strike until maturity.
+    """
 
     id: str
-    product: Literal["IRS", "FX"]
+    product: Literal["IRS", "FX", "SWPT"]
     counterparty: str
     netting_set: str
     currency: Literal["USD", "EUR"]
@@ -56,13 +61,16 @@ class Trade:
     direction: int
     frequency: float = 0.5
     start: float = 0.0
+    option: Literal["", "Payer", "Receiver"] = ""
 
     def __post_init__(self) -> None:
         label("trade ID", self.id, 32)
         label("counterparty", self.counterparty)
         label("netting set", self.netting_set, 32)
-        if self.product not in ("IRS", "FX") or self.currency not in ("USD", "EUR"):
-            raise ValueError("Choose IRS or FX and a USD or EUR notional.")
+        if self.product not in PRODUCTS or self.currency not in ("USD", "EUR"):
+            raise ValueError("Choose IRS, FX or SWPT and a USD or EUR notional.")
+        if self.option not in (("Payer", "Receiver") if self.product == "SWPT" else ("",)):
+            raise ValueError("Set the option to Payer or Receiver for a swaption only.")
         if type(self.direction) is not int or self.direction not in (-1, 1):
             raise ValueError("Direction must be +1 or -1.")
         number("Notional", self.notional, 0.01, 1e12)
@@ -77,11 +85,15 @@ class Trade:
             number("Outright strike", self.strike, 0.0001, 100)
         else:
             number("Fixed coupon", self.strike, -0.5, 1)
+        if self.product == "SWPT":
+            number("Expiry in years", self.start, 1 / 366, self.maturity)
 
     @property
     def side(self) -> str:
         if self.product == "IRS":
             return "Pay fixed" if self.direction == 1 else "Receive fixed"
+        if self.product == "SWPT":
+            return ("Buy " if self.direction == 1 else "Sell ") + self.option.lower()
         return "Buy EUR" if self.direction == 1 else "Sell EUR"
 
     def usd_notional(self, spot: float) -> float:

@@ -115,6 +115,20 @@ def test_complete_round_trip(base_run):
     assert replace(import_book(tmp.getvalue(), sheet="Portfolio"), name=b.name) == b
 
 
+def test_swaptions_and_files_without_an_option_column(cross, demo_market):
+    book = preset("Rate options", demo_market)
+    assert {t.option for t in book.trades} == {"", "Payer", "Receiver"}
+    assert replace(import_book(portfolio_csv(book)), name=book.name) == book
+    # Version 2.0 exported the same columns without the option type.
+    rows = list(csv.DictReader(StringIO(portfolio_csv(cross).decode())))
+    out = StringIO()
+    columns = [name for name in rows[0] if name != "option"]
+    writer = csv.DictWriter(out, columns, extrasaction="ignore")
+    writer.writeheader()
+    writer.writerows(rows)
+    assert replace(import_book(out.getvalue().encode()), name=cross.name) == cross
+
+
 def test_ambiguous_imports_blocked(cross):
     lines = portfolio_csv(cross).decode().splitlines()
     for col, text in [

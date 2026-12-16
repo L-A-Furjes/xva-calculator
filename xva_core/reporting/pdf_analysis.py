@@ -20,6 +20,7 @@ from .pdf_style import (
     Cell,
     Metric,
     Paper,
+    life,
     number,
     pct,
     term,
@@ -194,20 +195,29 @@ def adjustments(p: Paper) -> None:
 
 def deal_page(p: Paper, d: Deal) -> None:
     t = d.trade
-    irs = t.product == "IRS"
+    fair, unit = {
+        "IRS": ("Fair fixed rate", "USD / coupon bp"),
+        "SWPT": ("Fair premium", "USD / notional bp"),
+        "FX": ("Fair outright", "USD / pip"),
+    }[t.product]
 
     def quote(v: float) -> str:
-        return pct(v, 5) if irs else number(v, 6)
+        if t.product == "SWPT":
+            return number(v * 1e4, 2) + " bp"
+        return pct(v, 5) if t.product == "IRS" else number(v, 6)
 
     a = d.before.book.agreement(t.netting_set)
     csa = a.csa
     credit = dict(d.before.book.credits)[t.counterparty]
-    schedule = f"{term(t.start)} to {term(t.maturity)}" if t.start else term(t.maturity)
-    if irs:
+    schedule = life(t)
+    if t.start and t.product == "IRS":
+        schedule = f"{term(t.start)} to {term(t.maturity)}"
+    if t.product != "FX":
         schedule += f" · {term(t.frequency)} coupons"
+    strike = number(t.strike, 6) if t.product == "FX" else pct(t.strike, 5)
     body = (
         f"{t.id}   /   {t.counterparty} · {t.netting_set}   /   {t.product} · {t.side}   /   "
-        f"{t.currency} {number(t.notional, 2)}   /   {schedule}   /   Strike {quote(t.strike)}"
+        f"{t.currency} {number(t.notional, 2)}   /   {schedule}   /   Strike {strike}"
     )
     p.page("Pre-trade analysis", "Incremental pricing", body)
     p.metrics(
@@ -222,10 +232,10 @@ def deal_page(p: Paper, d: Deal) -> None:
     )
     p.metrics(
         [
-            Metric("Fair fixed rate" if irs else "Fair outright", quote(d.fair)),
+            Metric(fair, quote(d.fair)),
             Metric("Indicative quote", quote(d.quote), color=TEAL),
             Metric("Quote shift", number(d.shift, 3, signed=True) + " " + d.unit),
-            Metric("USD / coupon bp" if irs else "USD / pip", number(d.pv01, 2)),
+            Metric(unit, number(d.pv01, 2)),
         ]
     )
     base, after, solo = d.before, d.after, d.standalone
@@ -307,7 +317,10 @@ def deal_page(p: Paper, d: Deal) -> None:
         gap=5,
     )
     p.note(
-        "The indicative quote holds incremental xVA fixed at the ticket strike. Divide it by the positive USD "
+        "The indicative premium is the adjusted value of the option per unit of notional. The bank pays at most "
+        "this amount or asks at least this amount. It settles today and leaves the exposure unchanged."
+        if t.product == "SWPT"
+        else "The indicative quote holds incremental xVA fixed at the ticket strike. Divide it by the positive USD "
         "value of one bp or pip, then reverse the shift for receiving fixed or selling EUR."
     )
 
@@ -432,7 +445,7 @@ def capital(p: Paper) -> None:
                     leg.trade_id,
                     leg.hedging_set,
                     str(leg.bucket or "—"),
-                    f"{leg.delta:+d}",
+                    f"{leg.delta:+.4g}".replace("-", "−"),
                     number(leg.duration, 4) if leg.duration is not None else "—",
                     number(leg.adjusted_notional),
                     number(leg.maturity_factor, 4),

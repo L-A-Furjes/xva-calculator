@@ -10,6 +10,7 @@ import numpy as np
 
 from xva_core import __version__
 from xva_core.deal import Deal
+from xva_core.domain import PRODUCTS
 from xva_core.engine.credit import model_for
 from xva_core.engine.results import Result
 from xva_core.risk import Impact
@@ -27,6 +28,7 @@ from .pdf_style import (
     Cell,
     Metric,
     Paper,
+    life,
     measure,
     number,
     pct,
@@ -141,7 +143,7 @@ def _portfolio(p: Paper) -> None:
             Metric("Gross notional", number(r.notional), "USD equivalent"),
             *(
                 Metric(
-                    label,
+                    label + "s",
                     number(
                         fsum(
                             t.usd_notional(r.market.spot) for t in r.book.trades if t.product == key
@@ -149,23 +151,23 @@ def _portfolio(p: Paper) -> None:
                     ),
                     "USD equivalent",
                 )
-                for key, label in (("IRS", "Interest rate swaps"), ("FX", "FX forwards"))
+                for key, label in PRODUCTS.items()
+                if key != "SWPT" or any(t.product == key for t in r.book.trades)
             ),
         ]
     )
     rows = []
     for t in r.book.trades:
         risk = r.trades[t.id]
-        swap = t.product == "IRS"
-        frequency = f"{term(t.frequency)} coupons" if swap else "USD per EUR"
-        if t.start:
+        frequency = "USD per EUR" if t.product == "FX" else f"{term(t.frequency)} coupons"
+        if t.start and t.product == "IRS":
             frequency = f"{term(t.frequency)} from {term(t.start)}"
         rows.append(
             (
                 Cell(t.id, f"{t.product} · {t.side}", bold=True),
                 Cell(t.counterparty, t.netting_set),
-                Cell(number(t.notional, 2), f"{t.currency} · {term(t.maturity)}"),
-                Cell(pct(t.strike, 4) if swap else number(t.strike, 6), frequency),
+                Cell(number(t.notional, 2), f"{t.currency} · {life(t)}"),
+                Cell(number(t.strike, 6) if t.product == "FX" else pct(t.strike, 4), frequency),
                 number(risk.clean),
                 number(risk.standalone_cva),
             )
@@ -321,8 +323,9 @@ def _market(p: Paper) -> None:
     p.note(
         f"EUR/USD spot {number(m.spot, 5)}. FX spot volatility {spot_vol} "
         f"({fx_source}). "
-        f"Correlations are {s.rho_de:+.3f} for USD/EUR rates, {s.rho_dx:+.3f} for USD rates/FX and "
-        f"{s.rho_ex:+.3f} for EUR rates/FX. Bank recovery is {pct(s.bank_recovery)}.",
+        f"Correlations are {number(s.rho_de, 3, signed=True)} for USD/EUR rates, "
+        f"{number(s.rho_dx, 3, signed=True)} for USD rates/FX and "
+        f"{number(s.rho_ex, 3, signed=True)} for EUR rates/FX. Bank recovery is {pct(s.bank_recovery)}.",
         gap=7,
     )
     p.note("RMSE measures the original swaption fit, before any parameter override.", gap=15)
@@ -384,8 +387,8 @@ def _method(p: Paper, ticket: bool, stresses: int, sensitivities: int) -> None:
             "Prices and market dynamics",
             "Under the USD risk-neutral measure, each currency follows a curve-fitted one-factor Hull–White model. "
             "FX uses correlated rate integrals with a foreign-rate quanto correction. Swaps use one curve per currency, "
-            "overnight coupons compounded in arrears and conditional bond prices. The grid uses year fractions without "
-            "holiday calendars.",
+            "overnight coupons compounded in arrears and conditional bond prices. European swaptions have a closed form "
+            "in the same model and settle into the swap. The grid uses year fractions without holiday calendars.",
         ),
         (
             "Exposure and collateral",

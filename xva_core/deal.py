@@ -10,7 +10,7 @@ from xva_core.domain import Book, Settings, Trade
 from xva_core.engine.credit import model_for
 from xva_core.engine.results import Adjustments, Estimate, Result, estimate
 from xva_core.engine.valuation import DEFAULT_SETTINGS, run_many
-from xva_core.pricing import par_rate, pv01
+from xva_core.pricing import quotation
 
 
 @dataclass(frozen=True)
@@ -55,16 +55,16 @@ class Deal:
 
     @property
     def unit(self) -> str:
-        return "bp" if self.trade.product == "IRS" else "pips"
+        return "pips" if self.trade.product == "FX" else "bp"
 
     @property
     def shift(self) -> float:
-        """Bank pays fixed or buys EUR for +1. A negative xVA lowers its bid."""
+        """The bank buys for direction +1. A negative xVA lowers its bid."""
         return self.trade.direction * self.delta.total / self.pv01
 
     @property
     def quote(self) -> float:
-        """Break-even strike holding the adjustment at the ticket strike fixed."""
+        """Break-even strike or option premium, for the adjustment at the ticket strike."""
         return self.fair + self.shift / 10000
 
 
@@ -76,16 +76,8 @@ def incremental(
     standalone = replace(book, name="Standalone", trades=(trade,))
     before, after, alone = run_many((book, with_trade, standalone), market, settings)
     difference = (after.pair_costs - before.pair_costs).sum(axis=0)
-    model = model_for(market, settings)
-    return Deal(
-        trade,
-        before,
-        after,
-        alone,
-        par_rate(trade, model),
-        pv01(trade, model),
-        estimate(difference),
-    )
+    fair, unit_value = quotation(trade, model_for(market, settings))
+    return Deal(trade, before, after, alone, fair, unit_value, estimate(difference))
 
 
 @dataclass(frozen=True)
@@ -97,9 +89,15 @@ class Solution:
 
 
 def solve_quote(deal: Deal, tolerance: float = 0.5, max_iterations: int = 8) -> Solution:
-    """Secant solve including changes to xVA, verification in USD, fail closed at jumps."""
+    """Secant solve including changes to xVA, verification in USD, fail closed at jumps.
+
+    A swaption premium settles today. It leaves every future exposure unchanged,
+    so its indicative quote already is the solution.
+    """
     if not isfinite(tolerance) or tolerance <= 0:
         raise ValueError("Set a positive finite USD tolerance.")
+    if deal.trade.product == "SWPT":
+        return Solution(deal.quote, 0.0, 0, deal.shift)
     tolerance = min(tolerance, 0.01 * deal.pv01)
     original = deal.before
     old_strike = deal.trade.strike

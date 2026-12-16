@@ -462,7 +462,7 @@ def capital(book: Workbook, result: Result) -> None:
                     None,
                     None,
                     INTEGER,
-                    "+0;-0;0",
+                    "+0;-0;0" if leg.delta.is_integer() else "+0.0000;-0.0000;0",
                     PRICE,
                     PRICE,
                     AMOUNT,
@@ -474,5 +474,5 @@ def capital(book: Workbook, result: Result) -> None:
             row += 1
     tab.note(
         row + 1,
-        "IR buckets 1, 2 and 3 correspond to the three maturity columns above. FX has no duration or bucket.",
+        "IR buckets 1, 2 and 3 match the maturity columns above. FX has none. A swaption delta uses Black's formula at a 50% volatility.",
     )

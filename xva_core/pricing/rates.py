@@ -163,6 +163,10 @@ class States:
         """Canonical event identities used for accrual and payment decisions."""
         return np.round(self.times, EVENT_DECIMALS)
 
+    def factor(self, currency: str) -> Array:
+        """Short-rate factor of one currency, by date and path."""
+        return self.x_usd if currency == "USD" else self.x_eur
+
     def compounded(self, currency: str, start: int, rows: Indices) -> Array:
         """Growth of one currency unit rolled overnight from row start to each later row."""
         account = self.discount if currency == "USD" else self.discount_eur
@@ -194,7 +198,7 @@ class Bonds:
     def __init__(self, states: States, currency: str, rows: Indices):
         self.curve, self.a, sigma = states.model.rates(currency)
         self.times = states.times[rows]
-        self.factors = states.x_usd if currency == "USD" else states.x_eur
+        self.factors = states.factor(currency)
         self.rows = rows
         self.log_df = np.log(discount_factors(self.curve, self.times))
         self.shift = 0.5 * (sigma * loading(self.a, self.times)) ** 2

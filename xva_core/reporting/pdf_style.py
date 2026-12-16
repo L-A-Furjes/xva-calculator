@@ -17,6 +17,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 
+from xva_core.domain import Trade
 from xva_core.engine.results import Result
 
 WIDTH, HEIGHT = A4
@@ -126,6 +127,13 @@ def term(years: float) -> str:
     if months and abs(months / 12 - years - 1 / 250) < 1e-9:
         return term(months / 12) + " − 1d"
     return f"{years:.4g}Y"
+
+
+def life(trade: Trade) -> str:
+    """Time to maturity, or expiry into swap tenor as a swaption is quoted."""
+    if trade.product == "SWPT":
+        return f"{term(trade.start)} × {term(trade.maturity - trade.start)}"
+    return term(trade.maturity)
 
 
 def tone(value: float) -> Color:

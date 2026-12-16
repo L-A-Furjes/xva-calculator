@@ -6,7 +6,7 @@ import streamlit as st
 
 from xva_app import charts
 from xva_app.controls import csa_name
-from xva_app.design import Metric, bar, cell, note, pct, sections, stats, table, title, usd
+from xva_app.design import Metric, bar, cell, fmt, note, pct, sections, stats, table, title, usd
 from xva_app.state import Workspace
 from xva_core.capital import CapitalResult
 
@@ -141,12 +141,12 @@ def detail(ws: Workspace) -> None:
             )
         table(["Group", "<1Y", "1–5Y", ">5Y", "Effective", "SF", "Add-on"], rows)
         note(
-            "USD and EUR swaps offset within each currency through the prescribed three-bucket formula. "
+            "Swaps and swaptions offset within each currency through the prescribed three-bucket formula. "
             "EUR/USD forwards share one FX set. Each group’s absolute risk amount contributes to the total.",
             "rule",
         )
         note(
-            "The supervisory factor is 0.5% for rates and 4% for FX. A positive delta denotes a payer swap or a EUR purchase."
+            "The supervisory factor is 0.5% for rates and 4% for FX. A positive delta gains from higher rates or a stronger EUR."
         )
     with right, st.container(key="panel-cap-check", height="stretch"):
         title("Cap check")
@@ -179,7 +179,7 @@ def detail(ws: Workspace) -> None:
             (
                 t.trade_id,
                 t.hedging_set,
-                f"{t.delta:+d}",
+                fmt(t.delta, "+.4g"),
                 usd(t.notional_usd),
                 f"{t.duration:.5f}" if t.duration else "—",
                 usd(t.adjusted_notional),
@@ -197,13 +197,13 @@ def detail(ws: Workspace) -> None:
         )
         note(
             "SD is supervisory duration. The maturity factor MF scales adjusted notional. "
-            "Effective notional equals δ × adjusted notional × MF."
+            "Effective notional equals δ × adjusted notional × MF. A swaption’s δ is a Black delta at the prescribed 50% volatility."
         )
 
 
 def rules(ws: Workspace) -> None:
     with st.container(key="panel-cap-rules"):
-        title("Bilateral swaps and EUR/USD forwards", tag="CRE52")
+        title("Bilateral swaps, swaptions and EUR/USD forwards", tag="CRE52")
         note(
             "EAD uses current clean marks and settled cash collateral. The bank’s segregated posted IM is assumed bankruptcy remote. "
             "Received IM is the net independent collateral amount. Use Cᵤ = NICA in the cap comparison and Cₘ = VM + NICA with margin."
@@ -230,7 +230,7 @@ def rules(ws: Workspace) -> None:
         )
         st.latex(r"SD=\max\left(\frac{10}{250},\,\frac{e^{-0.05S}-e^{-0.05E}}{0.05}\right)")
         note(
-            "Apply supervisory duration to the swap notional in USD. Multiply by signed delta and maturity factor, then sum into buckets D₁, D₂, D₃ within each rate currency."
+            "Apply supervisory duration to the swap notional in USD, with S the start of the swap. Multiply by signed delta and maturity factor, then sum into buckets D₁, D₂, D₃ within each rate currency."
         )
         st.latex(
             r"\begin{aligned}B&=D_1^2+D_2^2+D_3^2\\"
@@ -239,7 +239,19 @@ def rules(ws: Workspace) -> None:
         )
         note(
             "FX uses the EUR principal converted at spot. The add-on is 4% of the absolute net effective notional. "
-            "The calculation excludes an incurred accounting CVA write-down, options, unilateral CSAs, disputes, illiquid collateral and local overlays."
+            "The calculation excludes an incurred accounting CVA write-down, unilateral CSAs, disputes, illiquid collateral and local overlays."
+        )
+        title("Swaption delta")
+        note(
+            "A swap or a forward has a delta of one in absolute value. For a swaption expiring at T, use Black’s formula with the forward swap rate F, "
+            "the strike K and a volatility of 50%, whatever the market says. Here ω is 1 for a payer and −1 for a receiver, and s is 1 for a bought option and −1 for a sold one."
+        )
+        st.latex(
+            r"\delta=s\,\omega\,\Phi\!\left(\omega\,\frac{\ln\frac{F+\lambda}{K+\lambda}+\frac12\,0.5^2\,T}{0.5\sqrt{T}}\right)"
+        )
+        note(
+            "The shift λ is zero unless a forward or a strike falls below 0.10%. It then lifts the lowest one to that level, with a single value per currency. "
+            "Basel prescribes the shift in CRE52.40 and the EU sets the 0.10% in Regulation 2021/931."
         )
         st.link_button("Read Basel CRE52", BASEL, icon=":material/open_in_new:")
 

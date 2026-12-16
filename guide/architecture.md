@@ -30,7 +30,7 @@ flowchart LR
 |---|---|---|
 | Domain | [domain.py](../xva_core/domain.py), [portfolios.py](../xva_core/portfolios.py) | Validated contracts, credit terms, legal sets, settings, fictional books |
 | Market | [curves](../xva_core/curves) | Tabular inputs, quality checks, two OIS curves, CDS bootstrap, ATM swaptions and historical samples |
-| Dynamics and instruments | [pricing](../xva_core/pricing) | Hull–White factors, Gaussian transition, conditional bonds, FX calibration, par prices and settlement ledger |
+| Dynamics and instruments | [pricing](../xva_core/pricing) | Hull–White factors, Gaussian transition, conditional bonds, swaption exercise, FX calibration, par prices and settlement ledger |
 | Portfolio | [engine](../xva_core/engine) | Event grid, batch valuation, VM history, losses, discounted expectations, sampling error and signed results |
 | Regulatory | [capital](../xva_core/capital) | Signed effective notionals, add-ons, RC, multiplier, PFE, cap and set EAD |
 | Decision | [deal.py](../xva_core/deal.py), [risk.py](../xva_core/risk.py), [diagnostics.py](../xva_core/diagnostics.py) | Three-book comparison, quote solving, scenarios, sensitivities, marginal contributions and wrong-way stress |
@@ -87,15 +87,16 @@ A shock returns changes from the base. The profile on an impact contains the str
 Start the [local file session](deployment.md#private-snapshot-on-a-trusted-machine) and use **Portfolio → Import**. A trade table is a UTF-8 CSV or the first worksheet of a plain XLSX file, with row 1 containing the following fields. Download a template from a synthetic session for an executable example.
 
 ```text
-id,product,counterparty,netting_set,currency,notional,maturity,strike,direction,frequency,start,margined,threshold,mta,frequency_days,mpor_days,im,spread_bp,recovery
+id,product,counterparty,netting_set,currency,notional,maturity,strike,direction,frequency,start,option,margined,threshold,mta,frequency_days,mpor_days,im,spread_bp,recovery
 ```
 
 | Fields | Contract |
 |---|---|
 | `id`, `counterparty`, `netting_set` | Unique position ID. A set has exactly one owner and one CSA. A name has one pair of credit terms. Text labels start with a letter or digit. |
-| `product`, `currency`, `notional` | `IRS` in USD or EUR, or `FX` in EUR. Enter positive amounts in currency units, including cents where required. The ticket screen expresses size in millions. |
-| `strike`, `direction` | Fixed coupon in decimals or outright USD per EUR. +1 pays fixed or buys EUR, −1 receives fixed or sells EUR. |
-| `start`, `maturity`, `frequency` | Years from valuation to start and final date. Frequency is a year fraction, e.g. 0.5. For FX use start 0 and retain a valid frequency even though the forward has one settlement. |
+| `product`, `currency`, `notional` | `IRS` or `SWPT` in USD or EUR, or `FX` in EUR. Enter positive amounts in currency units, including cents where required. The ticket screen expresses size in millions. |
+| `strike`, `direction` | Fixed coupon in decimals or outright USD per EUR. +1 pays fixed, buys EUR or buys an option. −1 receives fixed, sells EUR or sells an option. |
+| `option` | `Payer` or `Receiver` for a swaption, blank otherwise. The column can be missing from a file saved by version 2.0. |
+| `start`, `maturity`, `frequency` | Years from valuation to start and final date. A swaption expires at its start and `maturity` is the end of the swap, so 1Y × 5Y has start 1 and maturity 6. Frequency is a year fraction, e.g. 0.5. For FX use start 0 and retain a valid frequency even though the forward has one settlement. |
 | `margined`, `threshold`, `mta`, `im` | Boolean flag and USD amounts. Unsecured rows require zero amounts. Each side posts the stated segregated IM while the set is live. |
 | `frequency_days`, `mpor_days` | Integer call interval and post-default lag in business days. Use 1 and 10 for the defaults. |
 | `spread_bp`, `recovery` | Parallel shift in basis points relative to the reference client CDS curve, and recovery as a decimal, e.g. 0.40. |

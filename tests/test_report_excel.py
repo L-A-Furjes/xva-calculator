@@ -190,7 +190,8 @@ def test_reimport_typed_portfolio_exactly(demo_market: Market, fast: Settings) -
     assert source_tab.max_row == 105
     assert source_tab["A6"].value == "0000"
     assert source_tab["H6"].data_type == "n"
-    assert source_tab["L6"].data_type == "b"
+    assert not source_tab["L6"].value
+    assert source_tab["M6"].data_type == "b"
     restored = import_book(data, "Portfolio", header_row=5)
     assert restored.trades == book.trades
     assert dict(restored.credits) == dict(book.credits)
@@ -286,6 +287,30 @@ def test_quote_on_revised_terms_with_extra_events(base_run: Result) -> None:
     assert t["H9"].value == 35.5 and t["I9"].value == 0.42
     assert t["E12"].value == 31500 and t["F12"].value == deal.before.run_id
     assert "revised" in str(t["B35"].value)
+
+
+def test_swaption_premium_delta_and_reimport(demo_market: Market, fast: Settings) -> None:
+    book = preset("Rate options", demo_market)
+    r = value(book, demo_market, fast)
+    deal = incremental(book, replace(book.trades[2], id="NEW"), demo_market, fast)
+    data = excel_report(r, deal)
+    assert import_book(data, "Portfolio", header_row=5).trades == book.trades
+    values, formulas = read(data), read(data, formulas=True)
+    tab = values["Ticket"]
+    assert tab["B29"].value == "Fair premium" and tab["D29"].value == "Shift (bp)"
+    assert tab["B30"].value == pytest.approx(deal.fair)
+    assert tab["C30"].value == pytest.approx(deal.trade.notional * demo_market.spot * 1e-4)
+    assert tab["E30"].value == pytest.approx(deal.quote)
+    assert formulas["Ticket"]["E30"].value == "=B30+D30/10000"
+    legs = {leg.trade_id: leg for s in r.sets.values() for leg in s.capital.legs}
+    found = 0
+    for row in values["SA-CCR"].iter_rows(min_col=2, max_col=12, values_only=True):
+        if row[0] in legs and row[2] == "IR":
+            leg = legs[row[0]]
+            assert row[5] == pytest.approx(leg.delta)
+            assert row[10] == pytest.approx(leg.effective_notional)
+            found += 1
+    assert found == len(book.trades)
 
 
 def test_untrusted_case_names_are_literal_strings(base_run: Result) -> None:

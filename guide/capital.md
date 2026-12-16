@@ -31,11 +31,11 @@ Take the two USD swaps from [CRE99.22–38](https://www.bis.org/committees/bcbs/
 | Multiplier | 1.00 | 1.00 |
 | **EAD** | **428,889.74** | **147,271.25** |
 
-The receive-fixed position partially hedges the payer because they sit in different maturity buckets. Weekly margin reduces the risk horizon to 14 business days here. The selected USD hedge amounts match CRE99.37–38 and CRE99.83–88 to the precision of the published tables. The last row is specific to these two swaps and the stated agreements. The full Basel examples also contain instruments outside this application's scope.
+The receive-fixed position partially hedges the payer because they sit in different maturity buckets. Weekly margin reduces the risk horizon to 14 business days here. The selected USD hedge amounts match CRE99.37–38 and CRE99.83–88 to the precision of the published tables. The last row is specific to these two swaps and the stated agreements. The published examples also hold a EUR receiver swaption. The [swaption tests](../tests/test_swaptions.py) price all three trades and recover its delta of −0.2694 and effective notionals of −10,083 and −3,579 thousand under the two agreements.
 
 ## From trades to the add-on
 
-Dates are year fractions measured from valuation. The convention is 250 business days per year. The supervisory delta $\delta_i$ is +1 for paying fixed or buying EUR and −1 for receiving fixed or selling EUR. Use the foreign principal translated at today's USD-per-EUR spot for EUR notionals, including FX forwards. The strike affects the clean mark.
+Dates are year fractions measured from valuation. The convention is 250 business days per year. For a swap or a forward the supervisory delta $\delta_i$ is +1 for paying fixed or buying EUR and −1 for receiving fixed or selling EUR. Use the foreign principal translated at today's USD-per-EUR spot for EUR notionals, including FX forwards. The strike affects the clean mark.
 
 **Adjusted notional** (CRE52.31–39). For a swap starting at $S$ and ending at $E$, use the supervisory duration
 
@@ -43,9 +43,17 @@ $$
 SD = \max\left(\frac{10}{250},\frac{\exp(-0.05 S)-\exp(-0.05 E)}{0.05}\right).
 $$
 
-The swap adjusted notional is $d=N_{USD}SD$. For a forward, $d=N_{EUR}S_{FX}$, with no duration scaling.
+A swaption uses the dates of its underlying swap, so $S$ is the expiry and $E$ the last payment. The rates adjusted notional is $d=N_{USD}SD$. For a forward, $d=N_{EUR}S_{FX}$, with no duration scaling.
 
-**Maturity factor** (CRE52.48–53). For an unmargined trade with remaining maturity $M$, $MF=\sqrt{\min(1,\max(10/250,M))}$. A forward-starting swap uses the time to final maturity for $M$. The start date enters duration separately.
+**Option delta** (CRE52.38–40 and 52.72). A payer swaption is a call on the swap rate and a receiver is a put. With today's forward swap rate $F$, strike $K$, expiry $T$ and the prescribed volatility $\sigma=50\%$,
+
+$$
+\delta=\pm\,\Phi\left(\pm\,\frac{\ln\frac{F+\lambda}{K+\lambda}+\frac12\sigma^2T}{\sigma\sqrt T}\right).
+$$
+
+Inside $\Phi$ the sign is plus for a payer and minus for a receiver. Outside it is plus for a bought payer or a sold receiver. The shift $\lambda$ keeps the logarithm defined when a rate or a strike is not positive. FAQ2 of CRE52.40 asks for one value per currency. The engine takes $\lambda=\max(0.10\%-\text{lowest }F\text{ or }K,\,0)$ across every swaption in that currency, with the 0.10% level of Article 5 of [Regulation (EU) 2021/931](https://eur-lex.europa.eu/eli/reg_del/2021/931/oj). It is zero on the demo books. This delta is a supervisory input. The sensitivity of the simulated price is different.
+
+**Maturity factor** (CRE52.48–53). For an unmargined trade with remaining maturity $M$, $MF=\sqrt{\min(1,\max(10/250,M))}$. A forward-starting swap uses the time to final maturity for $M$. So does a swaption, since exercise settles into the swap (CRE52.31). The start date enters duration separately.
 
 For bilateral VM, take the larger of the estimated margin period of risk and the supervisory floor in business days. The economic input is the lag $L$ from default to close-out. The [CRE50.19](https://www.bis.org/committees/bcbs/basel-framework/standard/cre/50/inforce/2019-12-15/published/2024-07-05) horizon starts at the last collateral observation. With calls every $f$ business days the application uses $L+f-1$ as an estimate on a discrete business-day clock, including re-hedging in $L$. This timing approximation assumes no disputes or settlement delays. The floor is $9+f$, including ten days for daily calls. The engine imposes a further minimum of 20 days above 5,000 trades. Thus a 25-day close-out lag with weekly calls uses 29 days, above the 14-day floor. The regulatory maturity factor is
 
@@ -89,7 +97,7 @@ The [implementation](../xva_core/capital/saccr.py) retains the full unmargined c
 
 ## Scope limits
 
-The engine covers fixed-notional USD and EUR vanilla swaps and EUR/USD forwards, with one agreement per netting set. It assumes liquid, daily-marked bilateral trades, eligible USD cash, full collateral enforceability and no repeated margin disputes. It does not evaluate legal opinions, non-cash or currency-mismatch haircuts, one-way terms, shared collateral, central clearing, options, basis trades, illiquidity or dispute extensions. Local implementations of Basel can differ. The internal KVA estimate uses separate economic assumptions and must be read independently of this EAD calculation.
+The engine covers fixed-notional USD and EUR vanilla swaps, European swaptions settled into them and EUR/USD forwards, with one agreement per netting set. It assumes liquid, daily-marked bilateral trades, eligible USD cash, full collateral enforceability and no repeated margin disputes. It does not evaluate legal opinions, non-cash or currency-mismatch haircuts, one-way terms, shared collateral, central clearing, Bermudan, cash-settled or FX options, basis trades, illiquidity or dispute extensions. Local implementations of Basel can differ. The internal KVA estimate uses separate economic assumptions and must be read independently of this EAD calculation.
 
 ## How KVA uses EAD
 
@@ -102,4 +110,4 @@ $$
 
 The first term removes opposing same-schedule positions before aggregation. The second keeps a positive fixed receivable eligible when opposite principals cancel at different strikes. The **contractual** maturity factors determine the weights even when the unmargined cap binds. This keeps the weights continuous through the cap. The final capped EAD sets the total. If EAD is zero, the entire proxy is zero.
 
-Each weight runs down linearly to the last payment of its schedule. KVA applies the capital ratio and annual hurdle to this base, integrating with USD discounting and joint survival. This is a desk allocation policy, with no projected portfolio recalculation. For example, opposite EUR/USD forwards of equal EUR principal can have zero current EAD at par despite different maturities. After the shorter forward settles, the remaining leg can generate capital that this proxy misses. The reported EAD precedes any accounting CVA write-down adjustment under [CRE51](https://www.bis.org/committees/bcbs/basel-framework/standard/cre/51/inforce/2023-01-01/published/2020-03-27). No accounting write-down is supplied. See the [valuation guide](economics.md) for the other adjustments.
+Each weight runs down linearly to the last payment of its schedule. KVA applies the capital ratio and annual hurdle to this base, integrating with USD discounting and joint survival. This is a desk allocation policy, with no projected portfolio recalculation. A swaption keeps its weight until the last payment of the swap, without any probability that it lapses. In another example, opposite EUR/USD forwards of equal EUR principal can have zero current EAD at par despite different maturities. After the shorter forward settles, the remaining leg can generate capital that this proxy misses. The reported EAD precedes any accounting CVA write-down adjustment under [CRE51](https://www.bis.org/committees/bcbs/basel-framework/standard/cre/51/inforce/2023-01-01/published/2020-03-27). No accounting write-down is supplied. See the [valuation guide](economics.md) for the other adjustments.

@@ -13,6 +13,7 @@ from xva_core.pricing import par_rate
 PRESETS = {
     "Cross-asset": "A mix of rates and currency hedges under three legal agreements.",
     "Rates": "Opposing tenors leave a curve position across USD and EUR rates.",
+    "Rate options": "Sold and bought swaptions, with swaps that offset part of their delta.",
     "Corporate FX": "Staggered EUR cash flows create a sequence of settlement cliffs.",
     "Offset & netting": "Two equal and opposite swaps cancel. Move one to a separate set to break the offset.",
     "Daily margin": "Two-way daily VM and segregated IM against the cross-asset portfolio.",
@@ -55,6 +56,22 @@ def preset(name: str, market: Market) -> Book:
         strike = par_rate(term, model) + offset / 10000
         return replace(term, strike=round(strike, 6))
 
+    def option(
+        idx: int,
+        owner: int,
+        kind: Literal["Payer", "Receiver"],
+        ccy: Literal["USD", "EUR"],
+        size: float,
+        expiry: float,
+        tenor: float,
+        offset: float,
+    ) -> Trade:
+        swap = replace(leg(idx, owner, "IRS", ccy, size, expiry + tenor, 0), start=expiry)
+        strike = par_rate(swap, model) + offset / 10000
+        return replace(
+            swap, id=f"SWPT-{idx:03d}", product="SWPT", option=kind, strike=round(strike, 6)
+        )
+
     swaps = (
         leg(1, 0, "IRS", "USD", -82, 5, 32),
         leg(2, 0, "IRS", "USD", 24, 3, 10),
@@ -71,6 +88,15 @@ def preset(name: str, market: Market) -> Book:
     trades: tuple[Trade, ...] = swaps + forwards
     if name == "Rates":
         trades = swaps
+    elif name == "Rate options":
+        trades = (
+            option(1, 0, "Payer", "USD", -40, 1, 5, 50),
+            option(2, 1, "Payer", "USD", 60, 1, 5, 25),
+            option(3, 2, "Receiver", "EUR", 30, 2, 5, -25),
+            option(4, 1, "Receiver", "EUR", -20, 0.5, 10, 0),
+            leg(5, 0, "IRS", "USD", 18, 5, 6),
+            leg(6, 2, "IRS", "EUR", -12, 7, -4),
+        )
     elif name == "Corporate FX":
         trades = forwards + (
             leg(10, 0, "FX", "EUR", -11, 0.5, 19),
