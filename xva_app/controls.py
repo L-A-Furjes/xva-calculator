@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import replace
 from typing import Literal, cast
 
@@ -43,7 +44,7 @@ def csa_editor(csa: CSA, key: str) -> CSA:
         1e9,
         float(csa.threshold / 1000),
         step=50.0,
-        format="%.3f",
+        format="%g",
         key=key + "-th",
     )
     mta = b.number_input(
@@ -52,7 +53,7 @@ def csa_editor(csa: CSA, key: str) -> CSA:
         1e9,
         float(csa.mta / 1000),
         step=10.0,
-        format="%.3f",
+        format="%g",
         key=key + "-mta",
         help="The full transfer settles when its magnitude reaches the minimum transfer amount.",
     )
@@ -62,7 +63,7 @@ def csa_editor(csa: CSA, key: str) -> CSA:
         1e9,
         float(csa.im / 1000),
         step=25.0,
-        format="%.3f",
+        format="%g",
         key=key + "-im",
     )
     note("Business days, 250 per year. Cash VM earns USD overnight interest. IM stays segregated.")
@@ -140,6 +141,7 @@ def ticket(
     editable_id: bool = False,
     previous: Book | None = None,
     at_market: bool = False,
+    remembered: Mapping[str, Trade] | None = None,
 ) -> tuple[Trade, Book, bool]:
     """Return a fully validated proposal. Nothing here mutates the current book."""
     book = ws.book
@@ -157,6 +159,9 @@ def ticket(
         ),
     )
     ir = product == "IRS"
+    # A change of product restores the last ticket of that kind. The EUR notional
+    # of a forward must never become the currency of a swap.
+    terms = original if product == original.product else (remembered or {}).get(product)
     proposed_id = (
         original.id if editable_id or product == original.product else next_id(book, product)
     )
@@ -175,7 +180,7 @@ def ticket(
     side = a.selectbox(
         "Bank side",
         choices,
-        index=0 if original.direction == 1 else 1,
+        index=0 if (terms or original).direction == 1 else 1,
         key=key + "-side-" + product,
     )
     ccy = cast(
@@ -183,7 +188,7 @@ def ticket(
         b.selectbox(
             "Notional CCY",
             ["USD", "EUR"] if ir else ["EUR"],
-            index=int(ir and original.currency == "EUR"),
+            index=int(ir and terms is not None and terms.currency == "EUR"),
             disabled=not ir,
             key=key + "-ccy-" + product,
         ),
@@ -195,7 +200,7 @@ def ticket(
         1e6,
         float(original.notional / 1e6),
         step=1.0,
-        format="%.4f",
+        format="%g",
         key=key + "-size",
     )
     term = b.number_input(
@@ -204,17 +209,18 @@ def ticket(
         50.0,
         float(original.maturity),
         step=0.25,
-        format="%.4f",
+        format="%g",
         key=key + "-term",
     )
     start, period = 0.0, 0.5
     if ir:
         with st.expander("Swap schedule"):
-            options = sorted({1 / 12, 0.25, 0.5, 1.0, float(original.frequency)})
+            interval = terms.frequency if terms else 0.5
+            options = sorted({1 / 12, 0.25, 0.5, 1.0, float(interval)})
             period = st.selectbox(
                 "Payment interval",
                 options,
-                index=options.index(original.frequency),
+                index=options.index(interval),
                 format_func=lambda x: f"{x * 12:g} months",
                 key=key + "-period",
             )
@@ -222,9 +228,9 @@ def ticket(
                 "Forward start (years)",
                 0.0,
                 50.0,
-                float(original.start),
+                float(terms.start if terms else 0.0),
                 step=0.25,
-                format="%.4f",
+                format="%g",
                 key=key + "-start",
             )
             note(
@@ -253,7 +259,7 @@ def ticket(
         strike = fair
         note(("Fixed coupon  " if ir else "USD per EUR  ") + quote(fair, product), "info")
     else:
-        seed = original.strike if original.product == product and not at_market else fair
+        seed = terms.strike if terms is not None and not at_market else fair
         if not (-0.5 <= seed <= 1.0 if ir else 0.0001 <= seed <= 100.0):
             seed = 0.0 if ir else ws.market.spot
             note(
@@ -268,7 +274,7 @@ def ticket(
                     100.0,
                     float(seed * 100),
                     step=0.01,
-                    format="%.6f",
+                    format="%.4f",
                     key=key + "-fixed",
                 )
                 / 100
@@ -280,7 +286,7 @@ def ticket(
                 100.0,
                 float(seed),
                 step=0.0001,
-                format="%.6f",
+                format="%.5f",
                 key=key + "-fx",
             )
         note(("Par coupon  " if ir else "Fair forward  ") + quote(fair, product))

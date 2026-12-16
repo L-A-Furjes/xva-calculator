@@ -52,6 +52,7 @@ class Workspace:
     ticket_revision: int = 0
     ticket_at_par: bool = True
     draft: tuple[Book, Trade] | None = None
+    tickets: dict[str, Trade] = field(default_factory=dict)
     stresses: tuple[Impact, ...] = ()
     sensitivities: tuple[Impact, ...] = ()
     buckets: dict[str, tuple[Impact, ...]] = field(default_factory=dict)
@@ -136,6 +137,7 @@ def commit(
         perf_counter() - start,
         deal=proposal,
         draft=draft,
+        tickets=ws.tickets if preserve else {},
         ticket_revision=ws.ticket_revision if preserve else ws.revision + 1,
         ticket_error=preserve and ws.ticket_error,
         ticket_at_par=ws.ticket_at_par if preserve else True,

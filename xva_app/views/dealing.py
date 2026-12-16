@@ -195,6 +195,7 @@ def dealing(ws: Workspace) -> None:
                 key,
                 previous=prior,
                 at_market=at_market,
+                remembered=ws.tickets,
             )
             if previous is None or trade != previous.trade or base != previous.before.book:
                 with st.spinner("Repricing on common paths…"):
@@ -204,6 +205,7 @@ def dealing(ws: Workspace) -> None:
                     st.session_state.pop("package", None)
             d = ws.deal
             assert d is not None
+            ws.tickets[trade.product] = trade
             ws.ticket_at_par = lock
             ws.ticket_error = False
         except (ValueError, ArithmeticError) as exc:

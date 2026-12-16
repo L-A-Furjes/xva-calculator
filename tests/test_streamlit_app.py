@@ -12,7 +12,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from xva_app import state
-from xva_app.design import usd
+from xva_app.design import amount_change, horizon, usd
 from xva_app.scenarios import scenarios
 from xva_app.state import Workspace, local_enabled
 from xva_app.views.market_io import snapshot_bytes
@@ -140,6 +140,32 @@ def test_price_edit_rerun_and_book() -> None:
     assert len(launch().session_state["desk"].book.trades) == 9
 
 
+def test_switching_product_keeps_each_ticket_in_its_own_currency() -> None:
+    a = launch()
+    view(a, "Deal pricing")
+    product = "ticket-0-0-product"
+    first = a.session_state["desk"].deal
+    assert first.trade.currency == "USD"
+    a.segmented_control(key=product).set_value("FX").run()
+    success(a)
+    assert a.session_state["desk"].deal.trade.currency == "EUR"
+    a.segmented_control(key=product).set_value("IRS").run()
+    success(a)
+    again = a.session_state["desk"].deal
+    assert again.trade == first.trade and again.delta == first.delta
+
+    # A deliberate choice of EUR comes back as well, with its side and schedule.
+    a.selectbox(key="ticket-0-0-ccy-IRS").set_value("EUR").run()
+    a.selectbox(key="ticket-0-0-side-IRS").set_value("Receive fixed").run()
+    a.selectbox(key="ticket-0-0-period").set_value(1.0).run()
+    euro = a.session_state["desk"].deal.trade
+    assert (euro.currency, euro.direction, euro.frequency) == ("EUR", -1, 1.0)
+    for choice in ("FX", "IRS"):
+        a.segmented_control(key=product).set_value(choice).run()
+        success(a)
+    assert a.session_state["desk"].deal.trade == euro
+
+
 def test_invalid_ticket_cannot_replace_the_book() -> None:
     a = launch()
     view(a, "Deal pricing")
@@ -264,6 +290,22 @@ def test_failed_settings_are_atomic(base_run) -> None:
 @pytest.mark.parametrize("value,expected", [(0, "$0"), (-5000, "−$5.00k"), (3400000, "+$3.40M")])
 def test_money_signs(value, expected) -> None:
     assert usd(value, signed=True) == expected
+
+
+def test_risk_colours_follow_the_effect_on_the_bank() -> None:
+    assert 'class="positive"' in amount_change(1200) and "+$1,200" in amount_change(1200)
+    assert 'class="negative"' in amount_change(1200, risk=True)
+    assert "−$1,200" in amount_change(-1200, risk=True)
+    assert 'class="positive"' in amount_change(-1200, risk=True)
+    assert 'class=""' in amount_change(0, risk=True)
+
+
+@pytest.mark.parametrize(
+    "years,expected",
+    [(0, "today"), (0.5, "6M"), (2, "2Y"), (1.496, "1Y 6M − 1d"), (1.5, "1Y 6M"), (1.23, "1.23Y")],
+)
+def test_dates_read_as_tenors(years, expected) -> None:
+    assert horizon(years) == expected
 
 
 def test_fx_fit_is_optional_and_reversible() -> None:
