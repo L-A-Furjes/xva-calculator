@@ -165,7 +165,7 @@ def economics(ws: Workspace) -> None:
         title("Bilateral first-to-default pricing")
         note(
             "D is the USD discount factor, Q is joint survival and h is each name’s hazard. The two default times are independent of each other and of markets in the base model. "
-            "Integrate each competing default probability over every interval and sample discounted exposure at its midpoint."
+            "Integrate each competing default probability over every interval and sample discounted exposure once, near its midpoint. Under margin that date moves by at most half a call cycle, to sample every part of the cycle evenly."
         )
         st.latex(
             r"\begin{aligned}"

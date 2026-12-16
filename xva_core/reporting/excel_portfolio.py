@@ -280,7 +280,7 @@ def exposure(book: Workbook, result: Result) -> None:
     )
     tab.note(
         end + 7,
-        "Mean EPE integrates midpoint exposures over time. EPE SE measures sampling error at each date.",
+        "Mean EPE integrates one exposure per interval over time. EPE SE measures sampling error at each date.",
     )
     tab.note(
         end + 8,

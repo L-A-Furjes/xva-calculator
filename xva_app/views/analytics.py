@@ -89,7 +89,7 @@ def components(ws: Workspace) -> None:
             private=ws.restricted,
         )
         note(
-            "Cash flows are shown at present value. Each interval contributes once at its midpoint. "
+            "Cash flows are shown at present value. Each interval contributes once, near its midpoint. "
             "KVA uses a declining EAD proxy.",
             "rule",
         )
@@ -205,7 +205,7 @@ def credit_stress(ws: Workspace) -> None:
             st.latex(r"\frac{1}{N}\sum_p S_{i,p} e^{-\Delta H_{i,p}}=S^{\rm CDS}(t_{i+1})")
             note(
                 "Z is the standardised exposure at the left endpoint. When its variance is negligible, the original marginal hazard applies. "
-                "The bank’s hazard remains independent. Each loss uses the midpoint exposure including close-out."
+                "The bank’s hazard remains independent. Each loss uses one exposure per interval, including close-out."
             )
 
 

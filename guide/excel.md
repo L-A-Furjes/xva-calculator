@@ -6,7 +6,7 @@
 
 - **Summary** reports USD amounts from the bank’s perspective. Parentheses indicate negatives. Clean PV plus signed xVA equals adjusted PV. The chart uses actual model times, including off-cycle events.
 - **Positions** shows gross USD notionals, clean marks and unsecured standalone CVA. **Adjustments** reconciles netting and margin effects and shows the five components by agreement. Positive effects reduce credit cost.
-- **Exposure** includes every reporting date. Time-weighted mean EPE uses interval midpoints. The portfolio PFE comes from joint simulated paths. The 95% confidence limits cover sampling error only.
+- **Exposure** includes every reporting date. Time-weighted mean EPE uses one point per interval. The portfolio PFE comes from joint simulated paths. The 95% confidence limits cover sampling error only.
 - **SA-CCR** shows regulatory PFE, the EAD cap by agreement, hedging sets and trade factors. See the [capital guide](capital.md) for scope.
 - **Assumptions**, **Market** and **Credit** record the effective inputs, seed, path count, diagnostics and [model limits](model.md). The original swaption fit precedes any overrides.
 - **Ticket**, **Stress** and **Sensitivities** appear when supplied. A ticket may add event dates or revise credit and collateral terms across its three comparison books. The quote freezes xVA at the candidate strike. Each risk row gives the change from base for its stated shock.

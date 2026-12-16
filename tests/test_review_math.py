@@ -5,7 +5,6 @@ from math import expm1, sqrt
 
 import numpy as np
 import pytest
-from scipy.integrate import quad
 from scipy.special import ndtr, ndtri
 
 from xva_core.curves import CreditQuotes, bootstrap_ois
@@ -147,10 +146,11 @@ def test_vm_gap_matches_a_forward_start_option_even_on_resonant_grids(
     se = result.pair_costs[:3].std(axis=1, ddof=1) / sqrt(PARAMS.paths / 2)
     assert np.all(np.abs(np.subtract(actual, targets)) <= 5 * se)
     # Bound the time integration bias separately from stochastic sampling error.
-    # One midpoint per call for a square-root exposure has a 6.1% limiting bias.
-    period = quad(lambda age: option(age) * np.exp(-rate * age), 0, step)[0]
-    continuous = period * expm1(-rate * FX.maturity) / expm1(-rate * step)
-    assert funding == pytest.approx(continuous, rel=0.07)
+    time = (np.arange(200_000) + 0.5) / 200_000
+    age, decay = time % step, np.exp(-rate * time)
+    gap = np.minimum(age + days / 250, FX.maturity - time + age)
+    assert funding == pytest.approx(np.mean(decay * option(age)), rel=0.02)
+    assert replacement == pytest.approx(np.mean(decay * option(gap)), rel=0.015)
     assert result.profile.peak > 0
 
 
@@ -170,17 +170,24 @@ def test_quote_grid_ignores_redundant_standalone_view():
     assert ordinary.fingerprint(settings) == quote.fingerprint(settings)
 
 
-def test_repeated_bisection_does_not_duplicate_a_call():
-    # Monthly intervals combined with the 10-day calls require bisection,
-    # followed by insertion of the 2-day calls. Both create a node at 4.66Y.
-    a = replace(FX, maturity=5)
+@pytest.mark.parametrize("calls", [(1, 2), (1, 5), (2, 10), (5, 20), (1, 250)])
+@pytest.mark.parametrize("lag", [0, 10])
+def test_integration_points_sample_every_call_cycle_evenly(calls, lag):
+    """Two sets with different call dates share one grid. Neither may be sampled too early."""
+    a = replace(FX, maturity=4)
     b = replace(a, id="B", netting_set="B")
-    first = one(a, CSA(True, frequency_days=2))
-    other = Agreement("B", "Client", CSA(True, frequency_days=10, mpor_days=0))
+    first = one(a, CSA(True, frequency_days=calls[0]))
+    other = Agreement("B", "Client", CSA(True, frequency_days=calls[1], mpor_days=lag))
     book = replace(first, trades=(a, b), agreements=(*first.agreements, other))
     grid = grid_for((book,), replace(PARAMS, steps_per_year=12), ())
-    assert np.count_nonzero(np.abs(grid.nodes - 4.66) < 1e-8) == 1
     assert np.all(np.diff(grid.nodes) > 1e-8)
+    assert np.all((grid.nodes[:-1] < grid.mid) & (grid.mid < grid.nodes[1:]))
+    weights = np.diff(grid.nodes) / 4
+    for days in calls:
+        phase = np.round(grid.mid * 250, 9) % days / days
+        assert weights @ np.sqrt(phase) == pytest.approx(2 / 3, rel=0.02)
+        # The MPOR dilutes an error in the phase, so losses tolerate a wider one.
+        assert weights @ phase == pytest.approx(1 / 2, rel=0.05)
 
 
 def test_solve_quote_resolves_tiny_tickets_in_pips(flat):

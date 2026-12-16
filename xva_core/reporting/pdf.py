@@ -399,7 +399,7 @@ def _method(p: Paper, ticket: bool, stresses: int, sensitivities: int) -> None:
         (
             "Credit and the sign of value",
             "CDS spreads with quarterly premium dates imply piecewise-constant hazards. Defaults are independent of market "
-            "factors and of one another. First-to-default weights apply to discounted midpoint exposures. CVA lowers bank "
+            "factors and of one another. First-to-default weights apply to one discounted exposure per interval. CVA lowers bank "
             "value and DVA raises it. The base case excludes wrong-way risk.",
         ),
         (

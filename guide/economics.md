@@ -22,7 +22,7 @@ Let $V_j(t)$ be the ex-cash clean mark of position $j$ and $V_s(t)=\sum_{j\in s}
 
 Here $x^+=\max(x,0)$. For the negative side use positive magnitudes of the opposite exposures and then attach a minus sign to the displayed ENE. Two sets under the same name can default together without offsetting each other. FX and rates offset only inside the same legal set.
 
-For a portfolio path total $X^+=\sum_s X_s^+$ the chart calls $\mathbb E[X^+(t)]$ **EPE at time t**, also called positive EE. Its companion is $\mathrm{ENE}(t)=-\mathbb E[\sum_s X_s^-(t)]\le0$. Their sum is the signed residual expectation. The chart convention distinguishes this term structure from **average EPE**, the midpoint approximation to $T^{-1}\int_0^T\mathrm{EPE}(u)\,du$ over the joint comparison horizon. These are economic measures under the pricing distribution. There is no regulatory effective EE calculation here.
+For a portfolio path total $X^+=\sum_s X_s^+$ the chart calls $\mathbb E[X^+(t)]$ **EPE at time t**, also called positive EE. Its companion is $\mathrm{ENE}(t)=-\mathbb E[\sum_s X_s^-(t)]\le0$. Their sum is the signed residual expectation. The chart convention distinguishes this term structure from **average EPE**, which approximates $T^{-1}\int_0^T\mathrm{EPE}(u)\,du$ with one point per interval over the joint comparison horizon. These are economic measures under the pricing distribution. There is no regulatory effective EE calculation here.
 
 PFE is the empirical 95th or 99th percentile of the **sum on each path** at a report date, using linear interpolation between adjacent order statistics. Peak PFE is the maximum of those date-wise quantiles. It can miss excursions between observations. It differs from both a quantile of pathwise maxima and the PFE add-on in [SA-CCR](capital.md). A difference of peaks can compare different dates.
 
@@ -80,7 +80,9 @@ $$
 
 At zero combined intensity the continuous limit is $L_i=S_cS_b\delta_i$. The [implementation](../xva_core/engine/credit.py) uses a stable exponential ratio. $L_i$ measures expected time alive during the interval and $p_{c,i}+p_{b,i}$ equals the joint survival drop. Charging both marginal default distributions in full would allow a second default after termination. See [Brigo, Buescu and Morini on first-to-default timing](https://arxiv.org/abs/1106.3496).
 
-Evaluate the loss or funding basis at midpoint $m_i$. Write $\langle Y\rangle_i=\mathbb E^{Q_d}[D(m_i)Y(m_i)]$. **Discount inside each path** before averaging. Replacing this by the product of means loses the covariance between discount and exposure. The intensity integral is exact on its segment. Midpoint exposure integration still has discretisation error.
+Evaluate the loss or funding basis once per interval, at $m_i$. Write $\langle Y\rangle_i=\mathbb E^{Q_d}[D(m_i)Y(m_i)]$. **Discount inside each path** before averaging. Replacing this by the product of means loses the covariance between discount and exposure. The intensity integral is exact on its segment. The exposure integral still has discretisation error.
+
+Without margin $m_i$ is the midpoint. Under margin its place in the call cycle matters. After a full VM transfer the funding need restarts near zero and grows roughly like the square root of time, so midpoints that fall just after the calls understate FVA. Each $m_i$ therefore [moves by at most half a cycle](../xva_core/engine/grid.py). This keeps two running integrals close to their exact values for every call calendar in the book, the phase within the cycle and the square root of that phase. Close-out losses add the MPOR to the time since the call and are almost linear in the phase. [Tests](../tests/test_review_math.py) compare funding and losses with the continuous integral for daily, weekly and ten-day calls.
 
 ### Credit and own default
 

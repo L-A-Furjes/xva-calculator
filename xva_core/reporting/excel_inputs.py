@@ -193,7 +193,7 @@ def assumptions(book: Workbook, result: Result) -> None:
             ),
             (
                 "Default",
-                "Independent defaults and market factors. First-to-default weights apply to discounted midpoint losses.",
+                "Independent defaults and market factors. First-to-default weights apply to one discounted loss per interval.",
             ),
             (
                 "Collateral",

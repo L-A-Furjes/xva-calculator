@@ -14,7 +14,6 @@ from xva_core.pricing import schedule
 Array = NDArray[np.float64]
 Index = NDArray[np.intp]
 BUSINESS_DAYS = 250
-_AGE_TOLERANCE = 0.07
 
 
 def rounded(values: Array) -> Array:
@@ -49,72 +48,65 @@ def call_times(observations: Array, csa: CSA, end: float) -> Array:
     return rounded(calls * csa.frequency_days / BUSINESS_DAYS)
 
 
-def _misses_call_cycle(nodes: Array, days: int, end: float) -> bool:
-    """Detect repeated sampling just after, or just before, a collateral transfer.
+def _split_short_mpor(nodes: Array, regular: Array, calendars: dict[Agreement, float]) -> Array:
+    """Make every call a boundary when the MPOR is shorter than the call cycle."""
+    parts = [nodes]
+    for agreement, end in calendars.items():
+        days = agreement.csa.frequency_days
+        if agreement.csa.mpor_days >= days:
+            continue
+        step = days / BUSINESS_DAYS
+        parts.append(np.arange(step, end - 1e-10, step))
+        # Post-call report dates alone can miss all between-call risk.
+        report = np.append(regular[regular < end], end)
+        prior = np.unique(_last_call(report, days)).astype(float) * step
+        parts.append(prior[prior > 0] - min(step / 2, 1 / BUSINESS_DAYS))
+    return np.unique(rounded(np.concatenate(parts)))
 
-    Under full VM, a local diffusion's expected positive increment is proportional
-    to the square root of the time since the last settled call. Compare midpoint
-    quadrature on the actual event grid with the exact integral of this proxy.
-    One midpoint per whole call cycle overstates it by 3 / sqrt(8) − 1 ≈ 6.1%.
-    The 7% trigger screens larger distortions. It is not an xVA error bound.
+
+def _evaluation_points(nodes: Array, calendars: dict[Agreement, float]) -> Array:
+    """Interval midpoints, moved to representative moments of every margin cycle.
+
+    Under full VM the funding need of a local diffusion grows like the square root
+    of the time since the last call. Close-out losses add the MPOR to that time and
+    are almost linear in it. Regular midpoints can fall mostly just after, or just
+    before, a call. Each one moves by at most half a cycle to keep the running
+    integrals of the phase within the cycle, and of its root, near their exact values.
     """
-    live = nodes[nodes <= end + 1e-10]
-    mid = _midpoints(live)
-    calls = _last_call(mid, days) * days / BUSINESS_DAYS
-    approx = np.diff(live) @ np.sqrt(np.maximum(mid - calls, 0.0))
-    step = days / BUSINESS_DAYS
-    count, stub = divmod(end, step)
-    exact = (2 / 3) * (count * step**1.5 + stub**1.5)
-    return bool(abs(approx - exact) > _AGE_TOLERANCE * exact)
-
-
-def _margin_nodes(nodes: Array, regular: Array, calendars: dict[Agreement, float]) -> Array:
-    """Resolve short MPORs and avoid sampling only settled calls for funding."""
-    split = {
-        (a.csa.frequency_days, end)
-        for a, end in calendars.items()
-        if a.csa.mpor_days < a.csa.frequency_days
-    }
-    pending = {(a.csa.frequency_days, end) for a, end in calendars.items()} - split
-    refinements = 0
-    while split or pending:
-        if split:
-            parts = [nodes]
-            for days, end in split:
-                step = days / BUSINESS_DAYS
-                parts.append(np.arange(step, end - 1e-10, step))
-                # Post-call report dates alone can miss all between-call risk.
-                report = np.append(regular[regular < end], end)
-                prior = np.unique(_last_call(report, days)).astype(float) * step
-                parts.append(prior[prior > 0] - min(step / 2, 1 / BUSINESS_DAYS))
-            nodes = np.unique(rounded(np.concatenate(parts)))
-            split.clear()
-        # Another agreement's calls can introduce new coincidences. Recheck
-        # every remaining calendar whenever the shared nodes change.
-        bad = {(d, end) for d, end in pending if _misses_call_cycle(nodes, d, end)}
-        if not bad:
+    mid = _midpoints(nodes)
+    cycles = sorted({(a.csa.frequency_days, end) for a, end in calendars.items()})
+    if not cycles:
+        return mid
+    days, ends = np.array(cycles, dtype=float).T
+    edges = np.round(nodes * BUSINESS_DAYS, 9)
+    calls, since = np.divmod(edges[:, None], days)
+    phase = since / days
+    areas = np.stack(((calls + phase**2) / 2, (calls + phase**1.5) * 2 / 3))
+    exact = np.diff(days * areas, axis=1)
+    error = np.zeros((2, len(days)))
+    tick = days[0] / 18
+    for i, width in enumerate(np.diff(edges)):
+        live = nodes[i] < ends - 1e-10
+        if not live.any():
             break
-        if refinements < 2:
-            # Bisection often fixes coarse grids without forcing daily storage.
-            width = np.diff(nodes)
-            coarse = np.zeros(len(width), dtype=bool)
-            for days, end in bad:
-                coarse |= (nodes[:-1] < end - 1e-10) & (width > days / BUSINESS_DAYS + 1e-10)
-            if np.any(coarse):
-                mid = _midpoints(nodes)
-                nodes = np.sort(np.concatenate([nodes, mid[coarse]]))
-                refinements += 1
-                continue
-        # Once every call is a boundary, a smooth square-root segment remains
-        # inside each interval and the proxy error cannot exceed 6.1%.
-        split = bad
-        pending -= bad
-    return nodes
+        centre = mid[i] * BUSINESS_DAYS
+        reach = min(0.4 * width, days[live].max() / 2)
+        first, last = np.ceil((centre - reach) / tick), np.floor((centre + reach) / tick)
+        options = np.arange(first, last + 1) * tick if first <= last else np.array([centre])
+        phase = np.round(options, 9)[:, None] % days / days
+        errors = error[:, None] + width * np.stack((phase, np.sqrt(phase))) - exact[:, i, None]
+        # A uniform phase regresses on its root with slope 6/5. Penalise the root
+        # first, then the part of the phase that it leaves unexplained.
+        cost = 2 * errors[1] ** 2 + (errors[0] - 1.2 * errors[1]) ** 2
+        best = int(np.argmin(np.round(cost[:, live].sum(axis=1), 9)))
+        error = errors[:, best]
+        mid[i] = rounded(options[best] / BUSINESS_DAYS)
+    return mid
 
 
 @dataclass(frozen=True)
 class Grid:
-    """Even evaluation rows are report dates. Odd rows are interval midpoints."""
+    """Even evaluation rows are report dates. Odd rows are the points between them."""
 
     times: Array
     evaluations: Array
@@ -172,10 +164,10 @@ def grid_for(books: tuple[Book, ...], settings: Settings, pillars: tuple[float, 
                 events.append(transfers[transfers < maturity])
     cuts = np.array([x for x in pillars if 0 < x < end])
     nodes = np.unique(rounded(np.concatenate([regular, cuts, *events])))
-    nodes = _margin_nodes(nodes, regular, calendars)
+    nodes = _split_short_mpor(nodes, regular, calendars)
     if np.min(np.diff(nodes)) < 1e-8:
         raise ValueError("Two events are almost identical. Use consistent year fractions.")
-    mid = _midpoints(nodes)
+    mid = _evaluation_points(nodes, calendars)
     observations = np.sort(np.concatenate([nodes, mid]))
     extra = [observations]
     for agreement, maturity in calendars.items():

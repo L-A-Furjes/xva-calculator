@@ -111,7 +111,7 @@ class TradeRisk:
 
 @dataclass(frozen=True, eq=False)
 class CostBasis:
-    """Discounted midpoint expectations. Rows correspond to the five cost drivers."""
+    """Discounted expectations at each integration point. Rows are the five cost drivers."""
 
     values: Array
 

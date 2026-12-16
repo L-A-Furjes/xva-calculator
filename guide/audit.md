@@ -36,7 +36,7 @@ A three-month swap with six-month payment frequency previously failed with `Inde
 ## Failures found while testing the redesign
 
 * An MPOR ending on a payment could omit the cash flow when different floating-point additions represented the same date. All contractual events now use a common clock. A [regression](../tests/test_review_math.py) checks the rounded midpoint and an exact final payment.
-* A margin calendar aligned with all observation dates could hide between-call risk. A call-age integration check and additional pre-payment observations address that aliasing. The [grid](../xva_core/engine/grid.py) explains the diagnostic and its limits.
+* A margin calendar aligned with all observation dates could hide between-call risk. Integration points that cover each call cycle evenly and additional pre-payment observations address that aliasing. The [grid](../xva_core/engine/grid.py) explains the rule.
 * Linear run-off to the latest maturity of an entire set could reprice old capital when adding a tiny long-dated trade. Allocation now uses net obligations per economic schedule. Tests cover a matched pair, a split notional and the remaining fixed receipt at different strikes.
 * Standardising a round-off residual after a full VM call could create apparent wrong-way risk. At a settled target the implementation uses the algebraic residual and leaves effectively deterministic drivers untilted.
 * Repricing after an incomplete ticket edit could leave a stale ticket in another view. The session distinguishes a validated deal, a pending edit and an invalid ticket. The invalid state blocks a stale trade preview and related reporting.
