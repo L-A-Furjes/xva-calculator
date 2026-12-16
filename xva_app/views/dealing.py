@@ -64,7 +64,9 @@ def comparison(ws: Workspace, d: Deal) -> None:
         ("After", getattr(d.after.profile, attr), p.teal),
         ("Before", getattr(d.before.profile, attr), p.soft),
     ]
-    fig = charts.compare(d.before.profile.times, curves, height=203, area=True)
+    # The solver's result makes the panel beside this one taller.
+    height = 203 if ws.solution is None else 285
+    fig = charts.compare(d.before.profile.times, curves, height=height, area=True)
     charts.render(
         fig,
         "deal-profile",
@@ -261,10 +263,10 @@ def dealing(ws: Workspace) -> None:
                 "The comparison revalues the existing book on the ticket’s dates and terms. Its starting value may differ from Overview.",
                 "warn",
             )
-    with chart:
-        comparison(ws, d)
     with price:
         all_in(ws, d)
+    with chart:
+        comparison(ws, d)
     with breakdown:
         with st.container(key="panel-deal-breakdown"):
             detail(d)
