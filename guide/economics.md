@@ -28,13 +28,13 @@ PFE is the empirical 95th or 99th percentile of the **sum on each path** at a re
 
 ### A controlled comparison
 
-On the synthetic Cross-asset book, gross CVA is −260,360. Enforceable offsets improve CVA by 52,259 to −208,101. Current margin terms improve it by another 115,140 to −92,961. These are signed differences of pathwise loss estimates under the same defaults and market draws.
+On the synthetic Cross-asset book, gross CVA is −263,193. Enforceable offsets improve CVA by 54,903 to −208,291. Current margin terms improve it by another 113,772 to −94,519. These are signed differences of pathwise loss estimates under the same defaults and market draws.
 
 | Same trades and dates | Average EPE | Peak PFE 95% | CVA |
 |---|---:|---:|---:|
-| Gross | 3,510,177 | 13,629,372 | −260,360 |
-| Netted, unsecured | 2,753,027 | 11,126,558 | −208,101 |
-| Current CSA | 1,147,489 | 6,480,409 | −92,961 |
+| Gross | 3,550,693 | 13,747,781 | −263,193 |
+| Netted, unsecured | 2,755,599 | 11,354,985 | −208,291 |
+| Current CSA | 1,168,744 | 6,633,613 | −94,519 |
 
 Netting cannot increase the sum of positive parts for the same marks. A CSA comparison also changes the loss horizon, the transfer history and funding. A particular collateral change need not lower every metric. See [the numerical checks](validation.md) for reproduction settings.
 
@@ -163,4 +163,4 @@ $$
 
 If the driver has negligible variance, retain the deterministic intensity. Weight discounted losses by pathwise client-first probabilities, keeping the bank independent. This preserves unconditional survival on the simulation grid. It does not refit stochastic discounted CDS premiums. The exposure loading is a user stress parameter, with no estimation from default history. See [Hull and White on wrong-way risk](https://ideas.repec.org/a/taf/ufajxx/v68y2012i5p58-69.html) for the modelling problem.
 
-On the synthetic book, $\beta=0$ restores −92,961. At $+0.6$ CVA is −168,767 and at $-0.6$ it is −52,043. The largest absolute survival error in these cases is below $10^{-14}$. Dependence moved default mass towards different market states while leaving the marginal curve almost unchanged. This diagnostic leaves the booked transfer price unchanged.
+On the synthetic book, $\beta=0$ restores −94,519. At $+0.6$ CVA is −170,620 and at $-0.6$ it is −53,514. The largest absolute survival error in these cases is below $10^{-14}$. Dependence moved default mass towards different market states while leaving the marginal curve almost unchanged. This diagnostic leaves the booked transfer price unchanged.

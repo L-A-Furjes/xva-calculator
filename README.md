@@ -4,7 +4,7 @@
 
 **What is a new trade worth inside an existing netting set?** This Streamlit application prices USD and EUR swaps, European swaptions and EUR/USD forwards, measures future exposure and shows how a proposed trade changes the bank's risk, funding and capital charges.
 
-In the opening example, a USD 50m payer swap costs **53,742 USD** in standalone adjustments. Adding it to an existing agreement **improves** the bank's valuation by **50,954 USD** at the clean par coupon. The difference comes from the positions already on the book.
+In the opening example, a USD 50m payer swap costs **54,332 USD** in standalone adjustments. Adding it to an existing agreement **improves** the bank's valuation by **51,201 USD** at the clean par coupon. The difference comes from the positions already on the book.
 
 [Open the live demo](https://xva-calculator.streamlit.app/) · [Run locally](#run-locally) · [Price the swap](#price-the-swap) · [Validation](#validation) · [Technical guides](#technical-guides)
 
@@ -42,19 +42,19 @@ Open **Deal pricing**. The bank pays fixed for five years on USD 50m with Aster 
 
 | Bank-side result | Before | After | Change |
 |---|---:|---:|---:|
-| CVA | −92,961 | −61,987 | +30,973 |
-| DVA | +26,600 | +12,496 | −14,104 |
-| FVA | −23,390 | −15,710 | +7,680 |
+| CVA | −94,519 | −63,218 | +31,301 |
+| DVA | +27,428 | +13,153 | −14,275 |
+| FVA | −23,578 | −15,804 | +7,774 |
 | MVA | −2,811 | −2,811 | 0 |
-| KVA | −97,661 | −71,257 | +26,404 |
-| **Total xVA, USD** | **−190,223** | **−139,270** | **+50,954** |
-| Peak PFE 95% | 6.48m | 3.32m | −3.16m |
+| KVA | −97,645 | −71,244 | +26,401 |
+| **Total xVA, USD** | **−191,126** | **−139,924** | **+51,201** |
+| Peak PFE 95% | 6.63m | 3.44m | −3.19m |
 | SA-CCR EAD | 5.98m | 4.43m | −1.55m |
 
-Amounts are rounded separately. The positive incremental xVA has a paired Monte Carlo standard error of 593 USD. The loss of some DVA offsets part of the CVA, funding and capital improvements. The total shared-set effect relative to trading alone is **104,695 USD**. Removing collateral from the CVA comparison isolates **65,701 USD** of netting benefit.
+Amounts are rounded separately. The positive incremental xVA has a paired Monte Carlo standard error of 595 USD. The loss of some DVA offsets part of the CVA, funding and capital improvements. The total shared-set effect relative to trading alone is **105,533 USD**. Removing collateral from the CVA comparison isolates **66,714 USD** of netting benefit.
 
-1. With the ticket at par, each coupon bp is worth 22,702.68 USD. Holding the incremental adjustment fixed gives **+2.244 bp** and an indicative coupon of **3.58283%**. The bank can afford to pay a higher coupon because the hedge saves costs elsewhere.
-2. Select **Solve with repricing**. Updating exposure and costs at each strike gives **3.58429%**, or **+2.391 bp**. The fixed-sample residual is −0.39 USD. This numerical tolerance excludes market and model uncertainty.
+1. With the ticket at par, each coupon bp is worth 22,702.68 USD. Holding the incremental adjustment fixed gives **+2.255 bp** and an indicative coupon of **3.58294%**. The bank can afford to pay a higher coupon because the hedge saves costs elsewhere.
+2. Select **Solve with repricing**. Updating exposure and costs at each strike gives **3.58441%**, or **+2.403 bp**. The fixed-sample residual is −0.38 USD. This numerical tolerance excludes market and model uncertainty.
 3. Switch the bank to receive fixed or try a different agreement. Check the exposure shape and credit terms before booking. **Add to portfolio** commits the ticket and any revised terms to the current session.
 
 See the [calculation and sign conventions](guide/economics.md) for the corresponding EUR/USD pip conversion and the distinction between clean, bilateral and internally adjusted prices.
@@ -63,7 +63,7 @@ See the [calculation and sign conventions](guide/economics.md) for the correspon
 
 ![Profile with current and unsecured exposure, positive and negative means, quantiles and the separate CVA effects of netting and margin](guide/images/exposure.png)
 
-In **Exposure → Profile → No CSA**, the dashed unsecured 95% quantile peaks at 11.13m USD. With the current agreements it peaks at 6.48m. The two peaks occur at different dates. The steps in the lines reflect settlements and margin flows. Economic PFE is a path quantile, while the regulatory measure in **SA-CCR** is a supervisory add-on times a multiplier.
+In **Exposure → Profile → No CSA**, the dashed unsecured 95% quantile peaks at 11.35m USD. With the current agreements it peaks at 6.63m. The two peaks occur at different dates. The **95% CI** view adds the sampling error of the 95% PFE and the EPE. The steps in the lines reflect settlements and margin flows. Economic PFE is a path quantile, while the regulatory measure in **SA-CCR** is a supervisory add-on times a multiplier.
 
 | Explore | What to try |
 |---|---|
@@ -71,7 +71,7 @@ In **Exposure → Profile → No CSA**, the dashed unsecured 95% quantile peaks 
 | **Deal pricing** | Compare standalone, matched before and after books. Inspect clean value, incremental xVA, EAD and the all-in rate, outright or premium. Price a swaption against its ATM volatility. |
 | **Exposure** | Change the call frequency, threshold, minimum transfer, margin period or initial margin. Examine balances and remove-one-trade contributions. |
 | **xVA** | Reconcile five components, compare wrong-way dependence with independence and inspect sampling intervals. |
-| **Risk & stress** | Run 11 stress scenarios and 12 finite differences, inspect four curve families by tenor or target one client's credit. |
+| **Risk & stress** | Run 12 stress scenarios and 12 finite differences, inspect four curve families by tenor or target one client's credit. |
 | **Market data** | Inspect par, zero, discount, forward, CDS and survival curves, FX volatilities, swaption residuals and assumed parameters. |
 | **SA-CCR** | Trace signed effective notionals to hedging sets, replacement cost, multiplier and capped EAD. |
 | **Methods** | Check equations, assumptions, run settings, identifiers and model limits. |
@@ -81,7 +81,7 @@ In **Exposure → Profile → No CSA**, the dashed unsecured 95% quantile peaks 
 
 * **Market and measure.** One overnight curve per currency projects and discounts swaps whose floating coupons compound SOFR or €STR in arrears. Two curve-fitted one-factor Hull–White processes drive rates. EUR/USD is lognormal under the USD measure, with a spot volatility term structure bootstrapped to ten ATM quotes and a foreign-rate quanto correction. The joint Gaussian step includes both integrated rates. Future clean marks use conditional bonds and the interest accrued so far. European swaptions have a closed form in the same model and settle into the underlying swap.
 * **Credit and collateral.** Refit piecewise-constant hazards to running CDS quotes. Base defaults compete independently of each other and of markets. Offset within each agreement before applying collateral. Accrue reusable USD VM, track MTA history and include unpaid cash through close-out. IM is fixed, symmetric and segregated. A separate wrong-way stress preserves marginal survival.
-* **Valuation.** Bank-side adjusted value equals clean MTM plus signed CVA, DVA, FVA, MVA and KVA. Discount stochastic exposures path by path. The default opening book has 1,582,721.46 USD clean and 1,392,498.08 USD adjusted. FVA, MVA and KVA represent explicit internal policies.
+* **Valuation.** Bank-side adjusted value equals clean MTM plus signed CVA, DVA, FVA, MVA and KVA. Discount stochastic exposures path by path. The default opening book has 1,582,721.46 USD clean and 1,391,595.80 USD adjusted. FVA, MVA and KVA represent explicit internal policies.
 * **Limits.** No separate projection curve, cross-currency basis, volatility smile, Bermudan exercise, actual business-day calendar, dynamic SIMM, recursive funding or full capital projection. The SA-CCR calculation covers a defined bilateral rates and FX subset. It does not certify regulatory compliance, produce RWA or provide executable quotes.
 
 ### Market data and privacy
@@ -118,13 +118,16 @@ python -m mypy xva_core xva_app
 python -m pytest -q -W error --cov=xva_core --cov-branch --cov-fail-under=95
 python -m playwright install chromium
 python examples/check_browser.py --exercise
+python examples/cross_check.py --paths 16384
 python examples/check_numerics.py --runs 16
 python examples/benchmark.py --paths 2048 --repeat 5 --full
 ```
 
-The [xVA 2.0 release checks](https://github.com/L-A-Furjes/xva-calculator/actions/runs/49773450581) passed **354 tests** on each of Python 3.11, 3.12 and 3.13 on Linux, with **98.01% core coverage including branches**. Comparisons include QuantLib conditional bonds and a swap, swaption prices, analytic exposure benchmarks, independent covariance quadrature, future-path perturbation, a cash and margin ledger, and Basel examples. See [replication, sampling error and browser checks](guide/validation.md).
+The [workflow](https://github.com/L-A-Furjes/xva-calculator/actions/workflows/ci.yml) runs **431 tests** on Python 3.11, 3.12 and 3.13, with **98% core coverage including branches**. Comparisons include QuantLib bonds, swaps and swaptions, analytic exposure benchmarks, future-path perturbation, a cash and margin ledger, and Basel examples.
 
-On macOS arm64, CPython 3.11.15, NumPy 2.4.6 and SciPy 1.17.1, the 2,048-path case with 926 state dates took a median **0.195 s** for one portfolio and **0.247 s** for a three-book ticket over five warm repetitions. These figures exclude imports and UI rendering. For sensitivity review, use multiple seeds and larger runs. The 99th percentile is sparse at the demo size.
+[A second implementation](examples/cross_check.py) values three books again from the raw quotes, with its own curves, paths, prices and margin calls. The nine simulated charges agree within 2.2 standard errors at 16,384 paths on each side. Writing it exposed a 6% bias in the FVA of daily margined sets, now corrected. See [replication, sampling error and browser checks](guide/validation.md).
+
+On macOS arm64, CPython 3.11.15, NumPy 2.4.6 and SciPy 1.17.1, the 2,048-path case with 906 state dates took a median **0.216 s** for one portfolio and **0.293 s** for a three-book ticket over five warm repetitions. These figures exclude imports and UI rendering. For sensitivity review, use multiple seeds and larger runs. The 99th percentile is sparse at the demo size.
 
 ## Technical guides
 

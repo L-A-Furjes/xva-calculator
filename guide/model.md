@@ -223,7 +223,7 @@ The following synthetic test run uses 32,768 paths, or 16,384 independent pairs.
 | Same forward at 4.25Y | 118,781.22 | 118,249.45 | 789.16 |
 | Same forward just before delivery | 157,716.04 | 157,436.36 | 1,240.71 |
 | 2Y into 1Y EUR payer, analytic bond put | 98,425.37 | 98,521.75 | 748.34 |
-| 2Y into 5Y USD payer, fitted ATM swaption | 21,203.68 | 21,112.11 | 112.45 |
-| 2Y into 5Y EUR payer, fitted ATM swaption | 19,152.54 | 19,104.80 | 111.78 |
+| 2Y into 5Y USD payer, fitted ATM swaption | 21,203.68 | 21,269.20 | 113.99 |
+| 2Y into 5Y EUR payer, fitted ATM swaption | 19,152.54 | 19,281.06 | 113.38 |
 
 Each option benchmark checks a nonlinear positive part. A martingale check alone could miss a defect in the exposure distribution. Monte Carlo agreement quantifies sampling error within the stated model and leaves model risk, calibration uncertainty and legal close-out assumptions to separate review.

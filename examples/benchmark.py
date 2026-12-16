@@ -66,7 +66,7 @@ def main() -> None:
     measure("Pre-trade, three books", lambda: incremental(b, trade, m, s), args.repeat)
     measure("Client CS01", lambda: impact(r, Shock("CDS", "1 bp", cp_bp=1)), args.repeat)
     if args.full:
-        measure("11 stresses", lambda: stress_suite(r), args.repeat)
+        measure("12 stresses", lambda: stress_suite(r), args.repeat)
         measure("12 sensitivities", lambda: sensitivities(r), args.repeat)
 
 

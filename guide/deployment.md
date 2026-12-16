@@ -1,6 +1,6 @@
 # Run, verify and roll back
 
-The [public xVA 2.0 demo](https://xva-calculator.streamlit.app/) runs on Streamlit Community Cloud from `main` in [L-A-Furjes/xva-calculator](https://github.com/L-A-Furjes/xva-calculator). The entry point is `xva_app/app.py`. The release check on 16 December 2026 confirmed Python 3.13 and Streamlit 1.68.0 on Linux. Use this guide to run the application locally, update the existing deployment or recover a previous release.
+The [public xVA 2.1 demo](https://xva-calculator.streamlit.app/) runs on Streamlit Community Cloud from `main` in [L-A-Furjes/xva-calculator](https://github.com/L-A-Furjes/xva-calculator). The entry point is `xva_app/app.py`. The release check on 16 December 2026 confirmed Python 3.13 and Streamlit 1.68.0 on Linux. Use this guide to run the application locally, update the existing deployment or recover a previous release.
 
 ## Local installation
 
@@ -93,8 +93,8 @@ In a signed-out browser, test the exact link printed on the CV. Confirm the synt
 **Local comparison.** Keep the current checkout intact. To inspect tracked files from the original audit revision in a new directory, run the following from the repository with its Git history. A source ZIP does not carry Git objects.
 
 ```sh
-mkdir "../xva-reference-568384c"
-git archive 568384c | tar -xf - -C "../xva-reference-568384c"
+mkdir "../xva-reference-8fdf841"
+git archive 8fdf841 | tar -xf - -C "../xva-reference-8fdf841"
 ```
 
 Choose a fresh destination. Install that revision's own dependencies in a separate environment. Untracked and ignored material survives only in a separate filesystem backup. An archive of tracked files cannot recover it.

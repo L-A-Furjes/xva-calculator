@@ -1,6 +1,6 @@
 # Audit of the earlier implementation
 
-The comparison starts from Git revision `568384c`. The original interface launched and completed a synthetic simulation. All 75 original tests passed on Python 3.13.5. The reported core line coverage was 62.12%, above its configured 60% threshold and below the former README claim of over 80%. Those checks did not establish the information set used by a future mark.
+The comparison starts from Git revision `8fdf841`. The original interface launched and completed a synthetic simulation. All 75 original tests passed on Python 3.13.5. The reported core line coverage was 62.12%, above its configured 60% threshold and below the former README claim of over 80%. Those checks did not establish the information set used by a future mark.
 
 The scope retained is a bank's exposure on vanilla swaps and deliverable EUR/USD forwards, collateral, bilateral adjustments, stress and an educational SA-CCR analysis. The old Python internals, configuration and saved-state formats have changed. The application still starts at `xva_app/app.py`. Version 2 uses new, explicit data contracts with [Python examples](../examples/run_demo.py).
 
@@ -40,5 +40,22 @@ A three-month swap with six-month payment frequency previously failed with `Inde
 * Linear run-off to the latest maturity of an entire set could reprice old capital when adding a tiny long-dated trade. Allocation now uses net obligations per economic schedule. Tests cover a matched pair, a split notional and the remaining fixed receipt at different strikes.
 * Standardising a round-off residual after a full VM call could create apparent wrong-way risk. At a settled target the implementation uses the algebraic residual and leaves effectively deterministic drivers untilted.
 * Repricing after an incomplete ticket edit could leave a stale ticket in another view. The session distinguishes a validated deal, a pending edit and an invalid ticket. The invalid state blocks a stale trade preview and related reporting.
+
+## What version 2.1 changed
+
+Three changes to the model and the engine moved the published figures. Each row adds one of them, at the default 2,048 paths and seed.
+
+| USD | Cross-asset CVA | Cross-asset xVA | Daily margin CVA | Daily margin FVA |
+|---|---:|---:|---:|---:|
+| Version 2.0 | −92,961 | −190,223 | −14,416 | −1,240 |
+| Overnight coupons compounded in arrears | −94,720 | −191,373 | −16,026 | −1,344 |
+| FX volatility fitted to all ten ATM quotes | −95,068 | −191,535 | −16,380 | −1,364 |
+| Integration dates spread over each call cycle | −94,519 | −191,126 | −16,403 | −1,459 |
+
+* **Coupons in arrears.** Version 2.0 fixed each floating coupon at the start of its period, as an IBOR swap does. A SOFR or €STR coupon stays open until the period ends. A swap then keeps the full rate risk of its fixed leg, on average a quarter of a year more duration with semiannual coupons. This weighs most on a daily margined book, where exposure comes from moves during the close-out period.
+* **FX volatility.** A single spot volatility, set at the one-year quote, overpriced short options and underpriced long ones. A piecewise-constant term structure now reprices every ATM quote.
+* **Integration dates.** A [second implementation](validation.md#a-second-implementation) showed that FVA was about 6% too small on daily margined sets.
+
+Version 2.1 also prices European swaptions and adds a stress in which rates fall while credit, volatility and funding worsen. It shows the sampling interval of the 95% PFE. The opening example comes with a five-step walkthrough.
 
 See [validation evidence](validation.md), [market inputs](market.md), [pricing dynamics](model.md), [economic conventions](economics.md) and [capital scope](capital.md). Passing these tests supports the stated product set. It does not resolve modelling, legal or data-quality risk.

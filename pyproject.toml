@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xva-core"
-version = "2.0.0"
+version = "2.1.0"
 description = "USD counterparty exposure, incremental pricing and SA-CCR for swaps and FX forwards"
 authors = [{name = "Lucas-Aleksander Fürjes"}]
 license = "MIT"
