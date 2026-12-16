@@ -58,21 +58,25 @@ def clean_pv(trade: Trade, model: Model) -> float:
 def cashflows(trade: Trade, states: States) -> Array:
     """Signed USD payments, one row per contractual date in schedule order.
 
-    An IRS coupon is fixed at period start in its local currency. The USD
-    equivalent of an EUR coupon uses spot at payment. Use these amounts only
-    at settlement or in realised cash-flow calculations.
+    A floating coupon compounds the overnight rate over its own period and is
+    only known at payment. The USD equivalent of an EUR coupon uses spot at
+    payment. Use these amounts only at settlement.
     """
     ends = schedule(trade)
     events = np.append(trade.start, ends)
     keys = np.round(events, EVENT_DECIMALS)
     rows = np.searchsorted(states.event_times, keys)
     if np.any(rows >= len(states.times)) or not np.array_equal(states.event_times[rows], keys):
-        raise ValueError(f"{trade.id} requires every reset and payment date for cash flows.")
+        raise ValueError(f"{trade.id} requires every accrual and payment date for cash flows.")
     if trade.product == "FX":
         cash = states.spot[rows[1:]] - trade.strike
     else:
-        cash = Bonds(states, trade.currency, rows[:-1]).at(ends)
-        np.reciprocal(cash, out=cash)
+        cash = np.stack(
+            [
+                states.compounded(trade.currency, i, j)
+                for i, j in zip(rows[:-1], rows[1:], strict=True)
+            ]
+        )
         cash -= 1.0
         cash -= trade.strike * np.diff(events)[:, None]
         if trade.currency == "EUR":
@@ -81,13 +85,13 @@ def cashflows(trade: Trade, states: States) -> Array:
     return cash
 
 
-def _known_ratio(trade: Trade, states: States, reset: float, payment: float) -> Array:
-    """One plus the full simple floating coupon, known at the reset date."""
-    key = event_year(reset)
+def _accrual_row(trade: Trade, states: States, start: float) -> int:
+    """Find the row where the running overnight compounding started."""
+    key = event_year(start)
     row = int(np.searchsorted(states.event_times, key))
     if row == len(states.times) or states.event_times[row] != key:
-        raise ValueError(f"{trade.id} requires a floating reset at {reset:g}Y on the grid.")
-    return 1.0 / states.bond(trade.currency, row, payment)
+        raise ValueError(f"{trade.id} requires its accrual start at {start:g}Y on the grid.")
+    return row
 
 
 def _swap(
@@ -108,27 +112,29 @@ def _swap(
     )
 
     bonds = Bonds(states, trade.currency, rows)
-    reset = trade.start
-    first = int(np.searchsorted(times, event_year(reset)))
+    begin = trade.start
+    first = int(np.searchsorted(times, event_year(begin)))
     if first and not accrued_only:
-        result[:first] = bonds.at(reset, first)
+        result[:first] = bonds.at(begin, first)
 
     for payment, stop in zip(dates, stops, strict=True):
-        tau = payment - reset
+        tau = payment - begin
         if stop and not accrued_only:
-            df = bonds.at(payment, stop)
-            # All future resets telescope. The terminal bond appears once.
-            result[:stop] -= (trade.strike * tau + (payment == trade.maturity)) * df
+            # Future floating periods telescope. The terminal bond appears once.
+            fixed = trade.strike * tau + (payment == trade.maturity)
+            result[:stop] -= fixed * bonds.at(payment, stop)
         if first < stop:
-            ratio = _known_ratio(trade, states, reset, payment)
+            # Rolling the amount accrued so far at the overnight rate reproduces
+            # the rest of the coupon. Its value today is therefore the growth to date.
+            growth = states.compounded(
+                trade.currency, _accrual_row(trade, states, begin), rows[first:stop]
+            )
             if accrued_only:
-                elapsed = np.clip(times[first:stop] - reset, 0, tau)
-                result[first:stop] = elapsed[:, None] * ((ratio - 1.0) / tau - trade.strike)
+                elapsed = np.clip(times[first:stop] - begin, 0, tau)
+                result[first:stop] = growth - 1.0 - trade.strike * elapsed[:, None]
             else:
-                # The current floating period is already fixed. Its coupon
-                # plus the value of the remaining float leg gives ratio * P(t,Tj) - P(t,Tn).
-                result[first:stop] += df[first:stop] * ratio
-        first, reset = stop, payment
+                result[first:stop] += growth
+        first, begin = stop, payment
     if trade.currency == "EUR":
         result *= states.spot[rows]
 
@@ -190,8 +196,9 @@ def price(
 ) -> Array:
     """Pathwise USD replacement value including accrual, ex-payment by default.
 
-    Select event rows with indices. The mark uses only current factors and known
-    resets. Set before_payment=True for the left limit at payment or maturity.
+    Select event rows with indices. The mark uses only current factors and the
+    interest compounded since the last coupon. Set before_payment=True for the
+    left limit at payment or maturity.
     """
     return _value(trade, states, indices, before_payment, False)
 

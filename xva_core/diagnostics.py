@@ -107,7 +107,7 @@ def trade_contribution(result: Result, trade_id: str) -> TradeContribution:
     """Compute non-additive marginal risk and standalone unsecured trade tails.
 
     Keep the entire book in the comparison to preserve every original grid event,
-    even if the selected position is the only one with a particular reset date.
+    even if the selected position is the only one with a particular payment date.
     """
     if trade_id not in result.trades:
         raise ValueError("Choose a trade in the current portfolio.")

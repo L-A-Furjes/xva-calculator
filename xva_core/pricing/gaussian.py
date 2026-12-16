@@ -130,9 +130,9 @@ def simulate(model: Model, times: ArrayLike, paths: int, seed: int) -> States:
     b_e = loading(model.a_eur, grid)
     sd, se, sx = model.sigma_usd, model.sigma_eur, model.fx_vol
     quanto = -model.rho_ex * se * sx
-    xd, xe, spot, discount = (np.empty((len(grid), paths)) for _ in range(4))
+    xd, xe, spot, discount, discount_eur = (np.empty((len(grid), paths)) for _ in range(5))
     xd[0] = xe[0] = 0
-    spot[0], discount[0] = model.spot, 1.0
+    spot[0], discount[0], discount_eur[0] = model.spot, 1.0, 1.0
 
     centered = np.zeros((5, n))
     variance = np.zeros((5, 5))
@@ -155,8 +155,8 @@ def simulate(model: Model, times: ArrayLike, paths: int, seed: int) -> States:
             -log_e[k] + 0.5 * se**2 * var_e + quanto * (0.5 * b_e[k] ** 2 + model.a_eur * var_e)
         )
         mean_log_fx = mean_d - mean_e - 0.5 * sx**2 * grid[k]
-        int_d = sd * centered[1]
-        fx_shock = int_d - se * centered[3] + sx * centered[4]
+        int_d, int_e = sd * centered[1], se * centered[3]
+        fx_shock = int_d - int_e + sx * centered[4]
 
         xd[k, :n] = sd * centered[0]
         xd[k, n:] = -xd[k, :n]
@@ -164,17 +164,13 @@ def simulate(model: Model, times: ArrayLike, paths: int, seed: int) -> States:
         xe[k, n:] = quanto * b_e[k] - se * centered[2]
         # Store logs first and exponentiate all rows in place at the end.
         discount[k, :n], discount[k, n:] = -mean_d - int_d, -mean_d + int_d
+        discount_eur[k, :n], discount_eur[k, n:] = -mean_e - int_e, -mean_e + int_e
         spot[k, :n], spot[k, n:] = mean_log_fx + fx_shock, mean_log_fx - fx_shock
 
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
-        np.exp(discount[1:], out=discount[1:])
-        np.exp(spot[1:], out=spot[1:])
+        for values in (discount, discount_eur, spot):
+            np.exp(values[1:], out=values[1:])
         spot[1:] *= model.spot
-    if not (
-        discount.min() > 0
-        and spot.min() > 0
-        and np.isfinite(discount.max())
-        and np.isfinite(spot.max())
-    ):
+    if not all(v.min() > 0 and np.isfinite(v.max()) for v in (discount, discount_eur, spot)):
         raise ValueError("Rate or FX paths exceeded the numeric range. Check units and horizon.")
-    return States(model, grid, xd, xe, spot, discount)
+    return States(model, grid, xd, xe, spot, discount, discount_eur)

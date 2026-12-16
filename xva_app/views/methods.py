@@ -100,13 +100,17 @@ def pricing(ws: Workspace) -> None:
         )
         title("Swap convention")
         note(
-            "The swap is a single-curve proxy with a simple term reset in advance, paid in arrears. "
-            "Fixed and floating payments share dates. Known resets are retained, a short final period is allowed, and coupons "
-            "drop out after settlement. EUR marks convert at the prevailing spot."
+            "Each floating coupon compounds SOFR or €STR over its own period and pays at the end. Midway through a period, "
+            "the interest accrued so far is known and the rest is not. Fixed and floating payments share dates, a short "
+            "final period is allowed, and coupons drop out after settlement. EUR marks convert at the prevailing spot."
+        )
+        st.latex(
+            r"V_{IRS}(t)=s\,N\Big[\tfrac{B(t)}{B(T_{j-1})}-P(t,T_n)-K\sum_{k\ge j}\alpha_kP(t,T_k)\Big]"
         )
         note(
-            "Both legs use the local overnight curve. The setup omits compounded overnight fixings, pre-valuation fixings, "
-            "full business calendars, separate IBOR forwarding, cross-currency basis, smiles and stochastic volatility.",
+            "Both legs use the local overnight curve. Compounding is continuous, without a lookback, lockout or payment lag. "
+            "The setup omits fixings before today, full business calendars, separate IBOR forwarding, cross-currency basis, "
+            "smiles and stochastic volatility.",
             "warn",
         )
     with st.container(key="panel-method-csa"):

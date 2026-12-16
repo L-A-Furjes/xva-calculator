@@ -79,10 +79,10 @@ In **Exposure → Profile → No CSA**, the dashed unsecured 95% quantile peaks 
 
 ## Financial scope
 
-* **Market and measure.** One overnight curve per currency projects and discounts a term-reset swap proxy. Two curve-fitted one-factor Hull–White processes drive rates. EUR/USD follows a lognormal diffusion under the USD measure with a foreign-rate quanto correction. The joint Gaussian step includes both integrated rates. Future clean marks use conditional bonds and known fixings.
+* **Market and measure.** One overnight curve per currency projects and discounts swaps whose floating coupons compound SOFR or €STR in arrears. Two curve-fitted one-factor Hull–White processes drive rates. EUR/USD follows a lognormal diffusion under the USD measure with a foreign-rate quanto correction. The joint Gaussian step includes both integrated rates. Future clean marks use conditional bonds and the interest accrued so far.
 * **Credit and collateral.** Refit piecewise-constant hazards to running CDS quotes. Base defaults compete independently of each other and of markets. Offset within each agreement before applying collateral. Accrue reusable USD VM, track MTA history and include unpaid cash through close-out. IM is fixed, symmetric and segregated. A separate wrong-way stress preserves marginal survival.
 * **Valuation.** Bank-side adjusted value equals clean MTM plus signed CVA, DVA, FVA, MVA and KVA. Discount stochastic exposures path by path. The default opening book has 1,582,721.46 USD clean and 1,392,498.08 USD adjusted. FVA, MVA and KVA represent explicit internal policies.
-* **Limits.** No separate projection curve, compounded-in-arrears overnight coupon, cross-currency basis, volatility smile, actual business-day calendar, dynamic SIMM, recursive funding or full capital projection. The SA-CCR calculation covers a defined bilateral rates and FX subset. It does not certify regulatory compliance, produce RWA or provide executable quotes.
+* **Limits.** No separate projection curve, cross-currency basis, volatility smile, actual business-day calendar, dynamic SIMM, recursive funding or full capital projection. The SA-CCR calculation covers a defined bilateral rates and FX subset. It does not certify regulatory compliance, produce RWA or provide executable quotes.
 
 ### Market data and privacy
 

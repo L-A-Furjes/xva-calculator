@@ -15,7 +15,7 @@ Two paths have identical observations up to time 0.5. Use times $(0,0.5,1)$, USD
 
 In `instruments/irs.py` and `instruments/fxforward.py` the future discount-account ratio effectively revealed the rest of the path. Conditional and realised discount factors agree only under special conditions. Taking a positive part of this noisy quantity also changes exposure, even where an unconditional pricing identity might appear to hold.
 
-The [replacement pricer](../xva_core/pricing/instruments.py) uses conditional zero-coupon bonds, the observed spot and existing fixings. [Tests](../tests/test_pricing_contracts.py) truncate or corrupt future paths. They also change the realised discount account separately. At a shared observation the clean marks must agree. Realised discounts have a different role in a discounted expectation and in the explicit unpaid-cash ledger during close-out.
+The [replacement pricer](../xva_core/pricing/instruments.py) uses conditional zero-coupon bonds, the observed spot and interest already accrued. [Tests](../tests/test_pricing_contracts.py) truncate or corrupt future paths. They also change the realised discount account separately. At a shared observation the clean marks must agree. Realised discounts have a different role in a discounted expectation and in the explicit unpaid-cash ledger during close-out.
 
 A three-month swap with six-month payment frequency previously failed with `IndexError` when the regular date list was empty. The new schedule contains a three-month stub and uses its actual accrual fraction. A known floating coupon survives between reset and payment. At payment the mark is ex-cash and the cash ledger records the transfer.
 

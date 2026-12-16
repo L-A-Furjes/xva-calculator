@@ -198,7 +198,7 @@ def pricing_rows(books: tuple[Book, ...], grid: Grid) -> dict[str, PricingRows]:
     """Union the dates actually used by each set across all compared books.
 
     A new trade can extend a set. A changed CSA can introduce a different
-    last call or close-out date. Resets and payments stay on the shared grid.
+    last call or close-out date. Accrual starts and payments stay on the shared grid.
     """
     needed: dict[str, list[Index]] = {}
     for book in books:

@@ -384,7 +384,8 @@ def _method(p: Paper, ticket: bool, stresses: int, sensitivities: int) -> None:
             "Prices and market dynamics",
             "Under the USD risk-neutral measure, each currency follows a curve-fitted one-factor Hull–White model. "
             "FX uses correlated rate integrals with a foreign-rate quanto correction. Swaps use one curve per currency, "
-            "known resets and conditional bond prices. The grid uses year fractions without holiday calendars.",
+            "overnight coupons compounded in arrears and conditional bond prices. The grid uses year fractions without "
+            "holiday calendars.",
         ),
         (
             "Exposure and collateral",

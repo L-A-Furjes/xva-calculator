@@ -81,7 +81,7 @@ def test_seed_antithetics_and_unchanged_draws_after_bumps():
     repeat = simulate(MODEL, GRID, 128, 1729)
     bumped = simulate(replace(MODEL, sigma_usd=2 * MODEL.sigma_usd), GRID, 128, 1729)
     changed = simulate(MODEL, GRID, 128, 1728)
-    for key in ("discount", "x_usd", "x_eur", "spot"):
+    for key in ("discount", "discount_eur", "x_usd", "x_eur", "spot"):
         assert_array_equal(getattr(s, key), getattr(repeat, key))
         assert not np.array_equal(getattr(s, key), getattr(changed, key))
     assert_array_equal(s.x_usd[:, :64], -s.x_usd[:, 64:])
@@ -104,6 +104,8 @@ def test_discounted_bond_and_converted_euro_martingales():
         d = s.discount[k]
         check_paired_estimate(d, MODEL.usd.df(t))
         check_paired_estimate(d * s.spot[k], MODEL.spot * MODEL.eur.df(t))
+        # One euro rolled overnight is a traded asset once converted to USD.
+        check_paired_estimate(d * s.spot[k] / s.discount_eur[k], MODEL.spot)
         check_paired_estimate(d * s.bond("USD", k, 11), MODEL.usd.df(11))
         check_paired_estimate(d * s.spot[k] * s.bond("EUR", k, 11), MODEL.spot * MODEL.eur.df(11))
 

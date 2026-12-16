@@ -100,7 +100,9 @@ class States:
 
     The short rate is the initial instantaneous forward plus the deterministic
     convexity shift and x. The EUR factor includes its USD-measure drift.
-    The realised discount account is used only to bring values back to today.
+    Both discount arrays invert a realised money-market account in local units.
+    USD discounting brings values back to today. Each account also compounds
+    its own overnight rate over a floating coupon period.
     """
 
     model: Model
@@ -109,11 +111,18 @@ class States:
     x_eur: Array
     spot: Array
     discount: Array
+    discount_eur: Array
 
     @cached_property
     def event_times(self) -> Array:
-        """Canonical event identities used for fixing and payment decisions."""
+        """Canonical event identities used for accrual and payment decisions."""
         return np.round(self.times, EVENT_DECIMALS)
+
+    def compounded(self, currency: str, start: int, rows: Indices) -> Array:
+        """Growth of one currency unit rolled overnight from row start to each later row."""
+        account = self.discount if currency == "USD" else self.discount_eur
+        growth: Array = account[start] / account[rows]
+        return growth
 
     def bond(self, currency: str, t_index: int, maturity: float) -> Array:
         """Conditional local-currency price P(t,T) across paths, even for off-grid T."""

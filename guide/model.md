@@ -1,19 +1,19 @@
 # Conditional pricing under the USD measure
 
-The bank reports in USD. Positive value means an asset to the bank. All marks are free of valuation adjustments. At a future date the replacement value includes the accrued part of any unpaid coupon. The [instrument pricer](../xva_core/pricing/instruments.py) keeps this amount separate from the [path discount account](../xva_core/pricing/gaussian.py).
+The bank reports in USD. Positive value means an asset to the bank. All marks are free of valuation adjustments. At a future date the replacement value includes the accrued part of any unpaid coupon. The [instrument pricer](../xva_core/pricing/instruments.py) reads each money-market account from the [simulator](../xva_core/pricing/gaussian.py) up to the observation date and never beyond it.
 
 ## Contract conventions
 
 | Item | Implementation |
 |---|---|
 | Rates | One OIS curve per currency for projection and discounting, USD SOFR and EUR €STR |
-| IRS | Constant principal, simple floating rate fixed in advance, paid in arrears on the same dates as fixed coupons |
+| IRS | Constant principal, overnight rate compounded over each period and paid in arrears on the same dates as fixed coupons |
 | FX forward | Deliverable EUR against USD. Spot and strike are USD per EUR. The EUR amount is the notional |
 | Dates | Year fractions from today, start at or after zero, short final period permitted |
 | Settlement | No payment lag. A mark at a cash-flow date excludes the payment unless `before_payment=True` |
 | Currency conversion | A EUR mark uses contemporaneous spot. A realised EUR cash flow uses spot on its own payment date |
 
-Using an OIS curve for both legs is a single-curve proxy. The swap has a **term reset in advance**. A compounded-in-arrears overnight coupon would require tracking the accrued overnight product. Actual holiday calendars, historical fixings before time zero, separate IBOR projection curves and cross-currency basis are outside this model. The same clean curves apply under every CSA. The collateral engine changes exposure and funding terms without switching the underlying discount convention. Read [market construction and calibration](market.md) before interpreting a quote residual.
+The OIS curve of each currency projects and discounts both legs, as for a cleared SOFR or €STR swap. Floating coupons are **compounded in arrears**. The model uses the continuous limit of daily compounding, without a lookback, lockout or payment delay. At a 4% rate the limit moves a one-year coupon by about 0.02 bp. Actual holiday calendars, fixings before time zero, separate IBOR projection curves and cross-currency basis are outside this model. The same clean curves apply under every CSA. The collateral engine changes exposure and funding terms without switching the underlying discount convention. Read [market construction and calibration](market.md) before interpreting a quote residual.
 
 ## Why the exposure mark is conditional
 
@@ -26,7 +26,7 @@ $$
 
 A single realised ratio contains rate shocks after $t$. Substituting it for the conditional expectation changes the distribution of marks. This matters even if the unconditional discounted mean is correct. Convex positive-part operations can turn that extra noise into an upward exposure bias.
 
-The pricer only reads current rate factors, current FX spot, earlier fixings and today's fitted curves. The exposure engine uses realised $D_d(t)$ to discount the resulting pathwise amounts. For example, the discounted positive exposure before collateral is $\mathbb E[D_d(t)\max(V_t,0)]$. Separating the expectation into a product of averages would discard dependence between rates and exposure.
+The pricer only reads current rate factors, current FX spot, interest compounded up to $t$ and today's fitted curves. The exposure engine uses realised $D_d(t)$ to discount the resulting pathwise amounts. For example, the discounted positive exposure before collateral is $\mathbb E[D_d(t)\max(V_t,0)]$. Separating the expectation into a product of averages would discard dependence between rates and exposure.
 
 An economic close-out **after** default can involve a later date. A simulated margin period of risk therefore uses later marks and any unpaid cash flows for a realised loss calculation. It leaves the pre-default clean mark unchanged.
 
@@ -110,26 +110,28 @@ The drift term uses $B_a'(u)=1-aB_a(u)$, so $\int_0^t B_a(u)\,du=B_a(t)^2/2+a v(
 
 **Exact** applies to the joint Gaussian transition for constant parameters. Finite path counts, exposure dates, collateral call dates and default integration still matter. The simulator uses a local NumPy generator and antithetic pairs. The second half of each batch negates the first half's centred shocks. For an uncertainty estimate, average the two **payoffs** in each pair and compute the standard error across independent pair averages. Common-scenario comparisons require the same grid, seed, path count and batching.
 
-## IRS valuation through fixing and payment
+## IRS valuation through accrual and payment
 
 Write the schedule as $T_0,\dots,T_n$, where $T_0$ is the start, $\alpha_j=T_j-T_{j-1}$ and $K$ is the fixed coupon. A unit payer receives floating and pays fixed. A receiver reverses the sign. Use the local currency curve throughout this section.
 
-Before start, the floating leg is $P(t,T_0)-P(t,T_n)$. For $T_{j-1}\leq t<T_j$, the current fixing satisfies
+Let $B_i(t)=1/D_i(t)$ be the overnight account of the swap's currency. The coupon paid at $T_j$ is
 
 $$
-1+\alpha_j L_j=\frac{1}{P(T_{j-1},T_j)}.
+R_j=\frac{B_i(T_j)}{B_i(T_{j-1})}-1.
 $$
 
-Later unfixed coupons telescope under the single-curve convention. The replacement value per unit of payer principal is
+It is only known at $T_j$. Before start, the floating leg is $P(t,T_0)-P(t,T_n)$. For $T_{j-1}\leq t<T_j$, the amount accrued so far can be rolled at the overnight rate until payment, so $1+R_j$ is worth $B_i(t)/B_i(T_{j-1})$ today. Later coupons telescope. The replacement value per unit of payer principal is
 
 $$
-V_t=(1+\alpha_j L_j)P(t,T_j)-P(t,T_n)
+V_t=\frac{B_i(t)}{B_i(T_{j-1})}-P(t,T_n)
    -K\sum_{k=j}^n\alpha_kP(t,T_k).
 $$
 
-The floating leg simplifies to $1-P(t,T_n)$ **at a reset**. Halfway through a coupon the known fixing remains necessary. The net accrual is $(L_j-K)(t-T_{j-1})$. At $T_j$ the left and right limits differ by $\alpha_j(L_j-K)$, which is also the amount returned by `cashflows` before multiplying by signed principal and FX. After final settlement the mark and accrual are zero. Missing required resets raise an error. Future payment dates can be off the simulation grid for a conditional mark.
+The floating leg simplifies to $1-P(t,T_n)$ **at the start of a period**. The net accrual is $B_i(t)/B_i(T_{j-1})-1-K(t-T_{j-1})$. At $T_j$ the left and right limits differ by $R_j-\alpha_jK$, which is also the amount returned by `cashflows` before multiplying by signed principal and FX. After final settlement the mark and accrual are zero. A missing accrual start raises an error. Future payment dates can be off the simulation grid for a conditional mark.
 
-The model follows the single-curve specialisation of the reset and swap identities in [OpenGamma, sections 2–3](https://quant.opengamma.io/Hull-White-One-Factor-Model-OpenGamma.pdf). The par coupon at inception is
+Compared with a term rate fixed in advance, inception values are identical. The difference appears after a period starts: the running coupon keeps moving with the overnight rate, so it adds some exposure between payment dates. [Lyashenko and Mercurio (2019)](https://www.risk.net/regulation/7027281/looking-forward-to-backward-looking-rates) describe the two conventions in one framework. A [test](../tests/test_pricing_contracts.py) seasons the same swap in QuantLib with 72 daily fixings and recovers each simulated mark.
+
+The remaining swap identities follow the single-curve case in [OpenGamma, sections 2–3](https://quant.opengamma.io/Hull-White-One-Factor-Model-OpenGamma.pdf). The par coupon at inception is
 
 $$
 K_{par}=\frac{P(0,T_0)-P(0,T_n)}{\mathcal A},

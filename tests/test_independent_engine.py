@@ -194,24 +194,26 @@ def test_extreme_rate_assumptions_cannot_return_infinite_sampling_error(demo_mar
 
 
 def _ledger(states, swap, fx):
-    """A two-coupon EUR payer with a short stub and a short EUR/USD forward."""
+    """A two-coupon EUR payer with a short stub and a short EUR/USD forward.
+
+    Rebuild each compounded coupon from the simulated euro money-market account.
+    """
     times, spot = states.times, states.spot
     marks, payments = np.zeros_like(spot), np.zeros_like(spot)
     fix = int(np.searchsorted(times, 0.5))
     delivery = int(np.searchsorted(times, fx.maturity))
-    first = 1 / states.model.eur.df(0.5) - 1 - swap.strike * 0.5
-    stub = 1 / states.bond("EUR", fix, 0.75) - 1 - swap.strike * 0.25
-    payments[fix] = swap.notional * first * spot[fix]
-    payments[-1] = swap.notional * stub * spot[-1]
+    rolled = 1 / states.discount_eur
+    payments[fix] = swap.notional * (rolled[fix] - 1 - swap.strike * 0.5) * spot[fix]
+    payments[-1] = swap.notional * (rolled[-1] / rolled[fix] - 1 - swap.strike * 0.25) * spot[-1]
     payments[delivery] = fx.notional * (fx.strike - spot[delivery])
     for k in range(len(times) - 1):
         terminal = states.bond("EUR", k, 0.75)
+        # The interest compounded to date, less the remaining fixed leg.
         if k < fix:
-            reset = states.bond("EUR", k, 0.5)
-            unfixed = reset - (1 + swap.strike * 0.25) * terminal
-            swap_mark = first * reset + unfixed
+            fixed = swap.strike * (0.5 * states.bond("EUR", k, 0.5) + 0.25 * terminal)
+            swap_mark = rolled[k] - terminal - fixed
         else:
-            swap_mark = stub * terminal
+            swap_mark = rolled[k] / rolled[fix] - (1 + swap.strike * 0.25) * terminal
         marks[k] = swap.notional * spot[k] * swap_mark
         if k < delivery:
             receive = fx.strike * states.bond("USD", k, fx.maturity)

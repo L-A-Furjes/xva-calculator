@@ -35,7 +35,7 @@ Coverage measures executed source. On Python 3.11 the core report counted 3,981 
 
 | Question | Check |
 |---|---|
-| Can a mark see future rates? | [Contracts](../tests/test_pricing_contracts.py) truncate and alter future states and replace discount histories. Tests also cover stub accruals, known fixings, pre/post payment marks, zero values at par, expired trades and a QuantLib swap. |
+| Can a mark see future rates? | [Contracts](../tests/test_pricing_contracts.py) truncate and alter future states and replace discount histories. Tests also cover stub accruals, overnight compounding, pre/post payment marks, zero values at par, expired trades and two QuantLib swaps, one of them seasoned with past fixings. |
 | Is the joint transition correct? | [Dynamics](../tests/test_pricing_dynamics.py) integrate all 25 covariance entries independently, including mixed endpoints and integrals. Check tiny and long steps, zero mean reversion, positive discounts, singular correlations and failure at overflow. |
 | Is the foreign measure change correct? | Test that both a discounted domestic bond and a spot-converted EUR bond retain their time-zero expectation. Reconcile discounted cash plus remaining mark in both currencies. |
 | Does market data enter the model? | [Market tests](../tests/test_curves_calibration.py) rebuild curves, reprice calibration inputs, check fitted parameters and handle absent or incompatible quotes. [FX tests](../tests/test_fx_fit.py) use direct quadrature and independent optimisation. |

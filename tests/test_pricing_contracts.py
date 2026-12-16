@@ -72,10 +72,16 @@ def test_schedule_preserves_forward_start_and_short_final_period():
 @pytest.mark.parametrize("trade", [PAYER, EUR_PAYER, FORWARD])
 def test_equal_history_gives_equal_mark_when_every_future_innovation_changes(trade):
     # Two independent paths share all states through t. Their later rate,
-    # spot and discount histories are different. Include a mid-coupon date.
+    # spot and account histories are different. Include a mid-coupon date.
     t = 7
     states = simulate(MODEL, GRID, 8, 934)
-    for values in (states.x_usd, states.x_eur, states.spot, states.discount):
+    for values in (
+        states.x_usd,
+        states.x_eur,
+        states.spot,
+        states.discount,
+        states.discount_eur,
+    ):
         values[: t + 1, 1] = values[: t + 1, 0]
         assert np.any(values[t + 1 :, 0] != values[t + 1 :, 1])
     marks = price(trade, states)
@@ -84,58 +90,63 @@ def test_equal_history_gives_equal_mark_when_every_future_innovation_changes(tra
     # A truncated simulation has no realised DFs at future payments at all.
     short = simulate(MODEL, GRID[: t + 1], 8, 934)
     assert_allclose(price(trade, short)[-1, 0], marks[t, 0], rtol=1e-13)
-    # Discounting of exposure is separate from contractual pricing.
-    poisoned = replace(states, discount=np.full_like(states.discount, np.nan))
-    assert_array_equal(price(trade, poisoned), marks)
+    # The overnight accounts may only be read up to the observation date.
+    poisoned = replace(
+        states, discount=states.discount.copy(), discount_eur=states.discount_eur.copy()
+    )
+    poisoned.discount[t + 1 :] = poisoned.discount_eur[t + 1 :] = np.nan
+    assert_array_equal(price(trade, poisoned, indices=range(t + 1)), marks[: t + 1])
 
 
 @pytest.mark.parametrize("trade", [PAYER, EUR_PAYER])
-def test_payment_jump_resets_and_accruals(trade):
+def test_payment_jumps_and_accruals_compound_overnight(trade):
     states = simulate(MODEL, GRID, 16, 822)
     before = price(trade, states, before_payment=True)
     after = price(trade, states)
     before_accrual = accrued(trade, states, before_payment=True)
     after_accrual = accrued(trade, states)
-    reset = trade.start
+    account = 1 / (states.discount if trade.currency == "USD" else states.discount_eur)
+    start = trade.start
     for end in schedule(trade):
         i = int(np.searchsorted(GRID, end))
-        r = int(np.searchsorted(GRID, reset))
-        coupon = trade.notional * (
-            1 / states.bond(trade.currency, r, end) - 1 - trade.strike * (end - reset)
-        )
-        fx = states.spot[i] if trade.currency == "EUR" else 1
-        assert_allclose(before[i] - after[i], coupon * fx, atol=2e-8)
-        assert_allclose(before_accrual[i], coupon * fx, atol=2e-8)
+        s = int(np.searchsorted(GRID, start))
+        for k in (i - 1, i):
+            interest = account[k] / account[s] - 1
+            net = trade.notional * (interest - trade.strike * (GRID[k] - start))
+            fx = states.spot[k] if trade.currency == "EUR" else 1
+            if k < i:
+                assert_allclose(after_accrual[k], net * fx, atol=2e-8)
+        assert_allclose(before[i] - after[i], net * fx, atol=2e-8)
+        assert_allclose(before_accrual[i], net * fx, atol=2e-8)
         assert_allclose(after_accrual[i], 0)
-        fx_mid = states.spot[i - 1] if trade.currency == "EUR" else 1
-        fraction = (GRID[i - 1] - reset) / (end - reset)
-        assert_allclose(after_accrual[i - 1], coupon * fraction * fx_mid, atol=2e-8)
-        reset = end
+        start = end
     assert_array_equal(after[GRID >= trade.maturity], 0)
     assert_array_equal(before[GRID > trade.maturity], 0)
 
 
-def test_known_fixing_affects_only_its_unpaid_coupon():
+def test_compounded_interest_belongs_only_to_its_unpaid_coupon():
     states = simulate(MODEL, GRID, 8, 172)
-    # The final stub has reset at 2Y. At 2.125Y the only payment is known.
-    r, i = np.searchsorted(GRID, [2.0, 2.125])
+    # The final stub accrues from 2Y. At 2.125Y half of its interest is known.
+    s, i = np.searchsorted(GRID, [2.0, 2.125])
     end = PAYER.maturity
-    fixed = 1 / states.bond("USD", r, end) - 1 - PAYER.strike * (end - 2.0)
-    expected = PAYER.notional * fixed * states.bond("USD", i, end)
+    growth = states.discount[s] / states.discount[i]
+    last = states.bond("USD", i, end)
+    expected = PAYER.notional * (growth - last * (1 + PAYER.strike * (end - 2.0)))
     original = price(PAYER, states, indices=[i])[0]
     assert_allclose(original, expected, atol=5e-9)
-    states.x_usd[r] += 0.01
-    assert np.all(price(PAYER, states, indices=[i])[0] > original)
+    states.discount[s] *= 1.01  # more interest since the last payment
     after = price(PAYER, states, indices=[i])
-    states.x_usd[r - 4] += 0.05  # prior, already paid coupon
+    assert np.all(after[0] > original)
+    states.discount[s - 4] *= 1.05  # prior, already paid coupon
+    states.x_usd[: i - 1] += 0.05  # the short rate on past dates
     assert_array_equal(price(PAYER, states, indices=[i]), after)
 
 
-def test_missing_fixing_is_never_filled_from_a_later_date():
+def test_missing_accrual_start_is_never_filled_from_a_later_date():
     states = simulate(MODEL, [0.0, 0.1, 0.6, 1.0], 8, 1)
-    with pytest.raises(ValueError, match="floating reset at 0.5"):
+    with pytest.raises(ValueError, match="accrual start at 0.5"):
         price(PAYER, states, indices=[2])
-    # Only the first reset at t=0 is needed to price at 0.1Y.
+    # Only the first accrual start at t=0 is needed to price at 0.1Y.
     assert np.isfinite(price(PAYER, states, indices=[1])).all()
 
 
@@ -143,6 +154,7 @@ def test_deterministic_discounted_cashflows_with_negative_rates_and_stub():
     model = replace(MODEL, sigma_usd=0, sigma_eur=0, fx_vol=0)
     states = simulate(model, GRID, 4, 33)
     np.testing.assert_allclose(states.discount[:, 0], model.usd.df(GRID))
+    np.testing.assert_allclose(states.discount_eur[:, 0], model.eur.df(GRID))
     np.testing.assert_allclose(
         states.spot[:, 0], model.spot * model.eur.df(GRID) / model.usd.df(GRID)
     )
@@ -244,6 +256,45 @@ def test_forward_start_swap_against_quantlib():
         settings.evaluationDate = saved
 
 
+def test_running_overnight_coupon_against_quantlib():
+    """Season an OIS with past fixings, then reprice it on each simulated curve."""
+    ql = pytest.importorskip("QuantLib")
+    deal = replace(PAYER, notional=50e6, maturity=2.0)
+    # A 180-day coupon is 72 days old at the observation date.
+    states = simulate(MODEL, [0.0, 0.5, 0.7], 8, 515)
+    marks = price(deal, states)[2]
+    settings = ql.Settings.instance()
+    saved = settings.evaluationDate
+    start = ql.Date(3, ql.February, 2026)
+    today = start + 252
+    calendar, day_count = ql.NullCalendar(), ql.Actual360()
+    curve = ql.RelinkableYieldTermStructureHandle()
+    index = ql.OvernightIndex("Reference", 0, ql.USDCurrency(), calendar, day_count, curve)
+    dates = [start + days for days in range(0, 721, 180)]
+    try:
+        settings.evaluationDate = today
+        for path in range(8):
+            growth = states.discount[1, path] / states.discount[2, path]
+            fixing = 360 * (growth ** (1 / 72) - 1)
+            index.clearFixings()
+            index.addFixings([start + day for day in range(180, 252)], [fixing] * 72)
+            future = [float(states.bond("USD", 2, t)[path]) for t in (1.0, 1.5, 2.0)]
+            curve.linkTo(ql.DiscountCurve([today, *dates[2:]], [1.0, *future], day_count))
+            swap = ql.OvernightIndexedSwap(
+                ql.Swap.Payer,
+                deal.notional,
+                ql.Schedule(dates, calendar, ql.Unadjusted),
+                deal.strike,
+                day_count,
+                index,
+            )
+            swap.setPricingEngine(ql.DiscountingSwapEngine(curve))
+            assert marks[path] == pytest.approx(swap.NPV(), rel=0, abs=1e-5)
+    finally:
+        index.clearFixings()
+        settings.evaluationDate = saved
+
+
 def test_reject_unrepresentable_bond_or_mtm():
     states = simulate(MODEL, [0, 0.25], 8, 28)
     states.x_usd[1] = 10000
@@ -265,5 +316,5 @@ def test_direct_cashflows_match_pre_and_post_payment_marks(trade):
     paid = cashflows(trade, states)
     assert_allclose(paid, jumps, rtol=0, atol=2e-8)
     assert_array_equal(paid, -cashflows(replace(trade, direction=-1), states))
-    with pytest.raises(ValueError, match="reset and payment"):
+    with pytest.raises(ValueError, match="accrual and payment"):
         cashflows(trade, simulate(MODEL, [0.0, 0.25], 4, 82))
