@@ -74,6 +74,8 @@ def quadrature(trade: Trade, model: Model) -> float:
         {"currency": "EUR", "strike": -0.004, "maturity": 2.25, "start": 0.25, "frequency": 0.25},
         {"strike": 0.0, "maturity": 1.5, "start": 1 / 12, "frequency": 1 / 12},
         {"strike": 0.09, "maturity": 30, "start": 10},
+        {"strike": 1.0, "maturity": 2, "start": 1},
+        {"strike": -0.5, "maturity": 2, "start": 1},
     ],
 )
 def test_premium_against_quadrature(option, terms):
