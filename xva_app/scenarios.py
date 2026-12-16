@@ -15,12 +15,7 @@ def scenarios(ws: Workspace, family: str) -> tuple[Impact, ...]:
     elif family == "Sensitivities":
         shocks = GREEKS
     else:
-        shocks = bucket_shocks(
-            ws.market,
-            credit=family.endswith("CDS"),
-            currency="EUR" if family == "EUR OIS" else "USD",
-            bank=family == "Bank CDS",
-        )
+        shocks = bucket_shocks(ws.market, family)
     values = []
     errors = []
     progress = st.progress(0.0, text="Preparing common scenarios…")

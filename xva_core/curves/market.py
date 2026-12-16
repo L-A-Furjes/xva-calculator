@@ -5,12 +5,14 @@ from __future__ import annotations
 import math
 import re
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from dataclasses import field as dc_field
 from itertools import pairwise
 
+from numpy.typing import ArrayLike
+
 from .credit import CreditQuotes, bootstrap_cds
-from .rates import OISCurve, bootstrap_ois
+from .rates import Nodes, OISCurve, _grid, _shift, bootstrap_ois
 from .swaptions import FitPoint, HWFit, fit_hw
 
 DEMO = "Synthetic Demo"
@@ -81,9 +83,26 @@ class FXPoint:
     fitted: float
 
 
-def one_year_key(point: Quote | FXPoint) -> tuple[float, float]:
-    """Break equidistant ATM tenor ties in favour of the shorter expiry."""
-    return round(abs(point.time - 1), 10), point.time
+@dataclass(frozen=True)
+class ATMVols:
+    """EUR/USD at-the-money Black volatilities by expiry, with delivery at expiry.
+
+    The model calibrates to this strip. The assumed flag marks the fallback
+    used when the source has no FX volatility at all.
+    """
+
+    times: Nodes
+    vols: Nodes
+    assumed: bool = False
+
+    def __post_init__(self) -> None:
+        _grid(self.times, self.vols)
+        if min(self.vols) <= 0:
+            raise ValueError("FX volatilities must be positive.")
+
+    def bumped(self, shift: ArrayLike, scale: float = 1.0) -> ATMVols:
+        """Scale, then shift the quotes. The spot volatility is bootstrapped again."""
+        return replace(self, vols=_shift(tuple(scale * v for v in self.vols), shift))
 
 
 @dataclass(frozen=True)
@@ -110,7 +129,7 @@ class Market:
     cpty: CreditQuotes = dc_field(repr=False)
     bank: CreditQuotes = dc_field(repr=False)
     spot: float = dc_field(repr=False)
-    fx_vol: float = dc_field(repr=False)
+    fx_atm: ATMVols = dc_field(repr=False)
     usd_hw: HWFit = dc_field(repr=False)
     eur_hw: HWFit = dc_field(repr=False)
     quotes: tuple[Quote, ...] = dc_field(repr=False)
@@ -138,22 +157,13 @@ class Market:
         )
 
     @property
-    def fx_vols(self) -> tuple[FXPoint, ...]:
-        """ATM observations versus flat FX diffusion, before stochastic rate effects."""
-        return tuple(
-            FXPoint(q.time, q.value, self.fx_vol)
-            for q in self.quotes
-            if q.family == "FX_VOL" and q.value is not None
-        )
-
-    @property
     def quality(self) -> tuple[QualityRow, ...]:
         uses = {
             "OIS_USD": "USD SOFR curve",
             "OIS_EUR": "EUR €STR curve",
             "FX_SPOT": "USD per EUR",
             "FX_FORWARD": "Parity comparison",
-            "FX_VOL": "Nearest 1Y proxy",
+            "FX_VOL": "Spot volatility",
             "CDS_CP": "Counterparty credit",
             "CDS_BANK": "Bank credit",
             "SWAPTION_SOFR": self.usd_hw.status,
@@ -246,14 +256,12 @@ def build_market(
             raise ValueError(f"{name} curve failed the 40% recovery check. {exc}") from exc
 
     spot = values("FX_SPOT")[1][0]
-    vol_rows = [q for q in grouped["FX_VOL"] if q.value is not None]
-    fx_vol = min(vol_rows, key=one_year_key).value if vol_rows else None
-    if fx_vol is None:
-        fx_vol = 0.10
-        notes.append("No ATM FX volatilities. The spot diffusion uses a 10% model assumption.")
-    elif all(q.time != 1 for q in vol_rows):
-        notes.append("No 1Y FX volatility. The nearest available tenor sets the spot diffusion.")
-    total_var = [q.time * q.value**2 for q in vol_rows if q.value is not None]
+    if any(q.value is not None for q in grouped["FX_VOL"]):
+        fx_atm = ATMVols(*values("FX_VOL"))
+    else:
+        fx_atm = ATMVols((1.0,), (0.10,), assumed=True)
+        notes.append("No ATM FX volatilities. The model assumes 10% at every expiry.")
+    total_var = [t * v**2 for t, v in zip(fx_atm.times, fx_atm.vols, strict=True)]
     if any(right < left - 1e-12 for left, right in pairwise(total_var)):
         notes.append("ATM FX total variance falls across maturities. Check input conventions.")
     if not any(q.value is not None for q in grouped["FX_FORWARD"]):
@@ -282,7 +290,7 @@ def build_market(
     eur_hw = calibrate("EUR", eur, "€STR", "SWAPTION_ESTR", "SWAPTION_EUR_IBOR", "EUR IBOR")
     ordered = tuple(q for key in UNITS for q in grouped[key])
     market = Market(
-        as_of, source, usd, eur, cpty, bank, spot, fx_vol, usd_hw, eur_hw, ordered, tuple(notes)
+        as_of, source, usd, eur, cpty, bank, spot, fx_atm, usd_hw, eur_hw, ordered, tuple(notes)
     )
     if any(abs(point.observed / point.fitted - 1) > 0.10 for point in market.fx_forwards):
         raise ValueError(

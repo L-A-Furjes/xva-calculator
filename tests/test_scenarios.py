@@ -112,11 +112,11 @@ def test_bump_size_stability_and_units(base_run):
             impact(b, Shock("Bump", "bp", **{attr: x})).adjusted / x for x in (0.5, 1.0, 2.0)
         ]
         np.testing.assert_allclose(amounts, amounts[1], rtol=0.01, atol=0.1)
-    a = stressed_inputs(base_run, Shock("Absolute", "point", fx_vol_pp=1))[1]
-    r = stressed_inputs(base_run, Shock("Relative", "percent", vol_pct=1))[1]
-    assert a.fx_vol == pytest.approx(base_run.market.fx_vol + 0.01)
-    assert r.fx_vol == pytest.approx(base_run.market.fx_vol * 1.01)
-    assert a.fx_vol != r.fx_vol
+    vols = np.array(base_run.market.fx_atm.vols)
+    absolute = stressed_inputs(base_run, Shock("Absolute", "point", fx_vol_pp=1))[0]
+    relative = stressed_inputs(base_run, Shock("Relative", "percent", vol_pct=1))[0]
+    np.testing.assert_allclose(absolute.fx_atm.vols, vols + 0.01)
+    np.testing.assert_allclose(relative.fx_atm.vols, vols * 1.01)
 
 
 def test_suite_and_progress(base_run):
@@ -135,8 +135,8 @@ def test_suite_and_progress(base_run):
 
 
 def test_key_rates_are_repriced(base_run):
-    for credit in [False, True]:
-        shocks = bucket_shocks(base_run.market, credit)
+    for ladder, credit in [("USD OIS", False), ("Client CDS", True)]:
+        shocks = bucket_shocks(base_run.market, ladder)
         shock = next(s for s in shocks if s.cp_bucket == 5.0 or s.usd_bucket == 5.0)
         x = impact(base_run, shock)
         assert abs(x.xva.cva) > 0
@@ -161,7 +161,7 @@ def test_wwr_preserves_marginals_and_convergence(base_run):
 @pytest.mark.parametrize("bank", [False, True])
 def test_foreign_rates_and_bank_credit_pillars(base_run, bank):
     r = base_run
-    shocks = bucket_shocks(r.market, bank, currency="USD" if bank else "EUR", bank=bank)
+    shocks = bucket_shocks(r.market, "Bank CDS" if bank else "EUR OIS")
     shock = next(s for s in shocks if s.eur_bucket == 5 or s.bank_bucket == 5)
     moved, _ = stressed_inputs(r, shock)
     original = r.market.bank.spreads if bank else r.market.eur.rates
@@ -172,8 +172,8 @@ def test_foreign_rates_and_bank_credit_pillars(base_run, bank):
     assert d.run_id == r.run_id and d.xva.dva != 0
     assert (d.clean == 0) == bank
     assert "5Y" in shock.name
-    with pytest.raises(ValueError, match="OIS"):
-        bucket_shocks(r.market, True, currency="EUR")
+    with pytest.raises(ValueError, match="quoted strips"):
+        bucket_shocks(r.market, "EUR CDS")
 
 
 @pytest.mark.parametrize("rates", [0.0, 45.0])

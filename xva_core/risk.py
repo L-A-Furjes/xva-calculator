@@ -36,6 +36,7 @@ class Shock:
     cp_bucket: float | None = None
     eur_bucket: float | None = None
     bank_bucket: float | None = None
+    fx_bucket: float | None = None
     client_name: str | None = None
 
     @property
@@ -93,7 +94,7 @@ GREEKS = (
     Shock("Client CS01", "CDS +1 bp", cp_bp=1),
     Shock("Bank CS01", "CDS +1 bp", bank_bp=1),
     Shock("FX delta", "Spot +1%", spot_pct=1),
-    Shock("FX vega", "σ FX +1 pp", fx_vol_pp=1),
+    Shock("FX vega", "ATM vols +1 pp", fx_vol_pp=1),
     Shock("USD rate vol", "σ USD +1 bp", usd_sigma_bp=1),
     Shock("EUR rate vol", "σ EUR +1 bp", eur_sigma_bp=1),
     Shock("Funding", "Liquidity +1 bp", funding_bp=1),
@@ -143,6 +144,7 @@ def stressed_inputs(base: Result, shock: Shock) -> tuple[Market, Settings]:
         raise ValueError("A client-specific credit shock uses a parallel CDS shift.")
     m, s = base.market, base.settings
     model = model_for(m, s)
+    scale = 1 + shock.vol_pct / 100
     stressed = replace(
         m,
         usd=_usd(m.usd, shock),
@@ -154,13 +156,16 @@ def stressed_inputs(base: Result, shock: Shock) -> tuple[Market, Settings]:
         if shock.client_name is not None
         else m.cpty.bumped(_bump(m.cpty.times, shock.cp_bp, shock.cp_bucket)),
         bank=m.bank.bumped(_bump(m.bank.times, shock.bank_bp, shock.bank_bucket)),
+        # 1 pp is 100 bp in the units of _bump.
+        fx_atm=m.fx_atm.bumped(
+            _bump(m.fx_atm.times, 100 * shock.fx_vol_pp, shock.fx_bucket), scale
+        ),
     )
-    scale = 1 + shock.vol_pct / 100
     return stressed, replace(
         s,
-        # Diffusion and correlation sensitivities keep the other fitted parameters frozen.
-        fit_fx=False,
-        fx_vol=model.fx_vol * scale + shock.fx_vol_pp / 100,
+        # Rate sensitivities freeze the other fitted rate parameters. ATM FX quotes
+        # keep their price because the spot volatility is bootstrapped again.
+        fx_vol=None if s.fx_vol is None else s.fx_vol * scale + shock.fx_vol_pp / 100,
         sigma_usd=model.sigma_usd * scale + shock.usd_sigma_bp * 1e-4,
         sigma_eur=model.sigma_eur * scale + shock.eur_sigma_bp * 1e-4,
         rho_dx=s.rho_dx + shock.corr_points,
@@ -243,31 +248,23 @@ def sensitivities(base: Result, progress: Progress | None = None) -> tuple[Impac
     return evaluate(base, GREEKS, progress)
 
 
-def bucket_shocks(
-    market: Market, credit: bool, *, currency: str = "USD", bank: bool = False
-) -> tuple[Shock, ...]:
-    """Bump one original par instrument by 1 bp, then rebuild the curve."""
-    if currency not in ("USD", "EUR") or (credit and currency != "USD") or (bank and not credit):
-        raise ValueError("Choose USD or EUR OIS, or one of the two USD CDS strips.")
-    family = ("CDS_BANK" if bank else "CDS_CP") if credit else "OIS_" + currency
+# Quote family, market strip, shock size, shock bucket, label and unit.
+LADDERS = {
+    "USD OIS": ("OIS_USD", "usd", "usd_bp", "usd_bucket", "USD", "OIS +1 bp"),
+    "EUR OIS": ("OIS_EUR", "eur", "eur_bp", "eur_bucket", "EUR", "OIS +1 bp"),
+    "Client CDS": ("CDS_CP", "cpty", "cp_bp", "cp_bucket", "Client", "CDS +1 bp"),
+    "Bank CDS": ("CDS_BANK", "bank", "bank_bp", "bank_bucket", "Bank", "CDS +1 bp"),
+    "FX vol": ("FX_VOL", "fx_atm", "fx_vol_pp", "fx_bucket", "FX", "ATM vol +1 pp"),
+}
+
+
+def bucket_shocks(market: Market, ladder: str) -> tuple[Shock, ...]:
+    """Move one original quote at a time, then calibrate again."""
+    if ladder not in LADDERS:
+        raise ValueError("Choose one of the quoted strips.")
+    family, strip, size, bucket, name, unit = LADDERS[ladder]
     labels = {q.time: q.tenor for q in market.quotes if q.family == family and q.value is not None}
-
-    def term(t: float) -> str:
-        return labels.get(t, f"{t:g}Y")
-
-    if bank:
-        return tuple(
-            Shock(f"Bank {term(t)}", "CDS +1 bp", bank_bp=1, bank_bucket=t)
-            for t in market.bank.times
-        )
-    if credit:
-        return tuple(
-            Shock(f"Client {term(t)}", "CDS +1 bp", cp_bp=1, cp_bucket=t) for t in market.cpty.times
-        )
-    if currency == "EUR":
-        return tuple(
-            Shock(f"EUR {term(t)}", "OIS +1 bp", eur_bp=1, eur_bucket=t) for t in market.eur.times
-        )
     return tuple(
-        Shock(f"USD {term(t)}", "OIS +1 bp", usd_bp=1, usd_bucket=t) for t in market.usd.times
+        replace(Shock(f"{name} {labels.get(t, f'{t:g}Y')}", unit), **{size: 1.0, bucket: t})
+        for t in getattr(market, strip).times
     )

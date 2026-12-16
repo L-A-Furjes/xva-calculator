@@ -216,11 +216,8 @@ class Settings:
     sigma_usd: float | None = None
     sigma_eur: float | None = None
     fx_vol: float | None = None
-    fit_fx: bool = False
 
     def __post_init__(self) -> None:
-        if type(self.fit_fx) is not bool or (self.fit_fx and self.fx_vol is not None):
-            raise ValueError("Select either a fitted FX diffusion or a manual override.")
         if type(self.paths) is not int or self.paths < 4 or self.paths % 2:
             raise ValueError("Use an even number of paths, at least four.")
         if type(self.seed) is not int or not 0 <= self.seed < 2**32:

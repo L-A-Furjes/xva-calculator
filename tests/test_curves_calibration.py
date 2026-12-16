@@ -59,7 +59,9 @@ def test_log_linear_discount_and_quote_bumps() -> None:
     assert shocked.fx_forward(5.0) > market.fx_forward(5.0)
     assert shocked.fx_forward(1.0) == market.fx_forward(1.0)
     assert market.fx_forward(0.0) == market.spot
-    assert all(v.fitted == market.fx_vol for v in market.fx_vols)
+    assert market.fx_atm.bumped(0.01, 2).vols == pytest.approx(
+        [2 * v + 0.01 for v in market.fx_atm.vols]
+    )
     assert all(v.fitted == market.fx_forward(v.time) for v in market.fx_forwards)
 
 

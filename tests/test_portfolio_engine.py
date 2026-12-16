@@ -188,7 +188,10 @@ def test_cva_against_black_exposure_under_fixed_rates(demo_market):
     f = demo_market.fx_forward(t.maturity)
     analytic = []
     for u in r.grid.mid:
-        vol = demo_market.fx_vol * sqrt(u)
+        # Under fixed rates the ATM quotes interpolate the integrated variance.
+        knots = np.array((0.0, *demo_market.fx_atm.times))
+        total = np.append(0.0, knots[1:] * np.square(demo_market.fx_atm.vols))
+        vol = sqrt(np.interp(u, knots, total))
         d1 = log(f / t.strike) / vol + vol / 2
         analytic.append(
             t.notional * demo_market.usd.df(t.maturity) * (f * ndtr(d1) - t.strike * ndtr(d1 - vol))

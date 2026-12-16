@@ -9,7 +9,6 @@ from threading import Lock
 import numpy as np
 
 from xva_core import __version__
-from xva_core.curves.market import one_year_key
 from xva_core.deal import Deal
 from xva_core.engine.credit import model_for
 from xva_core.engine.results import Result
@@ -310,16 +309,17 @@ def _market(p: Paper) -> None:
         meta="Normal volatility   /   bp per root year",
         gap=9,
     )
-    fx_source = "model assumption"
+    levels = model.spot_vol.levels
+    spot_vol = pct(min(levels), 3)
+    if max(levels) > min(levels):
+        spot_vol += f" to {pct(max(levels), 3)}"
+    fx_source = f"bootstrapped to {len(m.fx_atm.times)} ATM quotes"
     if s.fx_vol is not None:
         fx_source = "override"
-    elif s.fit_fx:
-        fx_source = "ATM variance fit"
-    elif m.fx_vols:
-        atm = min(m.fx_vols, key=one_year_key)
-        fx_source = f"{term(atm.time)} ATM proxy"
+    elif m.fx_atm.assumed:
+        fx_source = "model assumption"
     p.note(
-        f"EUR/USD spot {number(m.spot, 5)}. FX diffusion {pct(model.fx_vol, 3)} "
+        f"EUR/USD spot {number(m.spot, 5)}. FX spot volatility {spot_vol} "
         f"({fx_source}). "
         f"Correlations are {s.rho_de:+.3f} for USD/EUR rates, {s.rho_dx:+.3f} for USD rates/FX and "
         f"{s.rho_ex:+.3f} for EUR rates/FX. Bank recovery is {pct(s.bank_recovery)}.",

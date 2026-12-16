@@ -129,7 +129,7 @@ def test_file_formats_match_and_demo_data_is_isolated() -> None:
     assert custom.source == "Custom Market Data" and custom.private and not public.private
     assert custom.usd == public.usd and custom.eur == public.eur
     assert custom.cpty == public.cpty and custom.bank == public.bank
-    assert custom.spot == public.spot and custom.fx_vol == public.fx_vol
+    assert custom.spot == public.spot and custom.fx_atm == public.fx_atm
     assert custom.usd_hw.points == public.usd_hw.points
     assert custom.usd_hw.calibrated and custom.eur_hw.calibrated
     assert custom.usd_hw.status == "Market calibration"
@@ -155,7 +155,7 @@ def test_private_schema_preserves_normalized_values_and_quarantines_ibor() -> No
     assert market.as_of == "2024-04-12"
     assert market.available == 8 and len(market.quotes) == 9
     assert market.usd.rates == (0.035,) and market.eur.rates == (0.02,)
-    assert market.fx_vol == 0.09 and market.fx_forwards[0].observed == 1.218
+    assert market.fx_atm.vols == (0.09,) and market.fx_forwards[0].observed == 1.218
     assert market.cpty.spreads == (0.012,) and market.bank.spreads == (0.007,)
     assert market.usd_hw.points[0].observed is None
     assert market.eur_hw.points[0].observed == 0.008
@@ -285,13 +285,12 @@ def test_missing_optional_data_is_explicit_and_never_treated_as_zero() -> None:
         row.pop("review")
         row.pop("end_date")
     market = load_custom(_csv(rows))
-    assert not market.fx_vols and not market.fx_forwards
-    assert market.fx_vol == 0.10
-    assert any("10% model assumption" in note for note in market.warnings)
+    assert market.fx_atm.assumed and not market.fx_forwards
+    assert market.fx_atm.vols == (0.10,)
+    assert any("assumes 10%" in note for note in market.warnings)
     assert not market.usd_hw.calibrated and not market.eur_hw.calibrated
     rows = [r for r in _custom() if not (r["family"] == "FX_VOL" and r["tenor"] == "1Y")]
-    market = load_custom(_csv(rows))
-    assert any("nearest available" in note for note in market.warnings)
+    assert len(load_custom(_csv(rows)).fx_atm.times) == len(synthetic_market().fx_atm.times) - 1
     assert np.isclose(tenor_years("1W"), tenor_years("7D"))
 
 
@@ -408,10 +407,3 @@ def test_mixed_date_expired_quote_cannot_build_a_live_curve() -> None:
     rows[0].update(tenor="1D", update_date="2024-04-08", end_date="2024-04-09")
     with pytest.raises(ValueError, match="expired"):
         load_snapshot(_xlsx(rows))
-
-
-def test_equidistant_fx_vols_use_shorter_tenor() -> None:
-    rows = [r for r in _custom() if r["family"] != "FX_VOL"]
-    for tenor, v in [("13M", "0.14"), ("11M", "0.09")]:
-        rows.append(dict(rows[0], family="FX_VOL", tenor=tenor, unit="vol", value=v, end_date=""))
-    assert load_custom(_csv(rows)).fx_vol == pytest.approx(0.09)

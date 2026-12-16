@@ -70,7 +70,7 @@ d\log S &= (r_d-r_e-\tfrac12\sigma_x^2)\,dt+\sigma_x\,dW_x.
 \end{aligned}
 $$
 
-The foreign drift adjustment has a negative sign with this FX convention. It makes both $D_d(t)S_t$ times the EUR cash account and $D_d(t)S_tP_e(t,T)$ martingales. This is the constant FX volatility case of [Grzelak and Oosterlee, equations 11–14](https://ir.cwi.nl/pub/18789/18789D.pdf#page=6). Positive semidefiniteness requires each correlation to be in $[-1,1]$ and
+The spot volatility $\sigma_x$ is a step function of time, [bootstrapped to the ATM strip](market.md#spot-volatility). The foreign drift adjustment has a negative sign with this FX convention. It makes both $D_d(t)S_t$ times the EUR cash account and $D_d(t)S_tP_e(t,T)$ martingales. This is the deterministic FX volatility case of [Grzelak and Oosterlee, equations 11–14](https://ir.cwi.nl/pub/18789/18789D.pdf#page=6). Positive semidefiniteness requires each correlation to be in $[-1,1]$ and
 
 $$
 |\rho_{ex}-\rho_{de}\rho_{dx}|
@@ -93,22 +93,21 @@ The [Van Loan block exponential](https://doi.org/10.1109/TAC.1978.1101743) has u
 
 To draw these innovations in a stable order, first couple three Brownian increments. Conditional on the increments, sample the two correlated Gaussian residuals of the integrated rate factors. The identity $\Delta W_i=X_i^{\mathrm{innovation}}+a_i J_i^{\mathrm{innovation}}$ then gives each endpoint. Reusing the same innovations for a volatility shock keeps unchanged factors aligned. An FX correlation shock leaves the centred USD and EUR rate drivers unchanged.
 
-With $q_d=0$, $q_e=-\rho_{ex}\sigma_e\sigma_x$ and $v_i(t)=\mathrm{Var}(J_i(t))=\int_0^t B_{a_i}(u)^2\,du$, recover
+A change of spot volatility between two requested dates gets its own step, so $\sigma_x$ is constant over each transition. With $v_i(t)=\mathrm{Var}(J_i(t))=\int_0^t B_{a_i}(u)^2\,du$ and the mean $m_i$ of each factor under the USD measure, recover
 
 $$
 \begin{aligned}
-x_i(t)&=\sigma_i X_i(t)+q_iB_{a_i}(t),\\
+x_i(t)&=\sigma_i X_i(t)+m_i(t),\\
 I_i(t)&=\int_0^t r_i(u)\,du\\
-&=-\log P_i(0,t)+\tfrac12\sigma_i^2v_i(t)+\sigma_i J_i(t)
-+q_i\left[\tfrac12 B_{a_i}(t)^2+a_i v_i(t)\right],\\
-D_d(t)&=e^{-I_d(t)},\\
-S_t&=S_0\exp\left[I_d(t)-I_e(t)-\tfrac12\sigma_x^2t+\sigma_xW_x(t)\right].
+&=-\log P_i(0,t)+\tfrac12\sigma_i^2v_i(t)+\sigma_i J_i(t)+\int_0^t m_i(u)\,du,\\
+D_i(t)&=e^{-I_i(t)},\\
+S_t&=S_0\exp\left[I_d(t)-I_e(t)-\tfrac12\int_0^t\sigma_x^2\,du+\int_0^t\sigma_x\,dW_x\right].
 \end{aligned}
 $$
 
-The drift term uses $B_a'(u)=1-aB_a(u)$, so $\int_0^t B_a(u)\,du=B_a(t)^2/2+a v(t)$. The variance term also explains the exact initial fit. Under the local measure $q_i=0$ and the Gaussian expectation of $\exp(-\sigma_i J_i)$ cancels the convexity correction.
+The USD mean is zero. Over a step of length $h$ with pull $q=-\rho_{ex}\sigma_e\sigma_x$, the EUR mean follows $m_e(t+h)=e^{-a_eh}m_e(t)+qB_{a_e}(h)$. Its integral grows by $m_e(t)B_{a_e}(h)+q\int_0^hB_{a_e}(u)\,du$. The last term uses $B_a'(u)=1-aB_a(u)$, so $\int_0^h B_a(u)\,du=B_a(h)^2/2+a v(h)$. The variance term also explains the exact initial fit. Under the local measure $m_i=0$ and the Gaussian expectation of $\exp(-\sigma_i J_i)$ cancels the convexity correction.
 
-**Exact** applies to the joint Gaussian transition for constant parameters. Finite path counts, exposure dates, collateral call dates and default integration still matter. The simulator uses a local NumPy generator and antithetic pairs. The second half of each batch negates the first half's centred shocks. For an uncertainty estimate, average the two **payoffs** in each pair and compute the standard error across independent pair averages. Common-scenario comparisons require the same grid, seed, path count and batching.
+**Exact** applies to the joint Gaussian transition. Finite path counts, exposure dates, collateral call dates and default integration still matter. The simulator uses a local NumPy generator and antithetic pairs. The second half of each batch negates the first half's centred shocks. For an uncertainty estimate, average the two **payoffs** in each pair and compute the standard error across independent pair averages. Common-scenario comparisons require the same grid, seed, path count and batching.
 
 ## IRS valuation through accrual and payment
 
@@ -156,11 +155,11 @@ $$
 \quad w(u)=\begin{pmatrix}
 \sigma_d B_{a_d}(T-u)\\
 -\sigma_e B_{a_e}(T-u)\\
-\sigma_x
+\sigma_x(u)
 \end{pmatrix},
 $$
 
-where $R$ is the instantaneous Brownian correlation matrix. `fx_forward_vol` obtains the same variance from $Q_t$ and the linear loadings of the log forward. The spot diffusion parameter $\sigma_x$ can therefore differ from a quoted ATM option volatility. The comparison assumes coincident expiry and delivery unless a separate delivery is supplied. The engine has no smile dynamics or FX basis fit.
+where $R$ is the instantaneous Brownian correlation matrix. `fx_forward_vol` obtains the rate part from $Q_t$ and adds one closed-form cross term per volatility interval. The spot volatility $\sigma_x$ can therefore differ from a quoted ATM option volatility. The comparison assumes coincident expiry and delivery unless a separate delivery is supplied. The engine has no smile dynamics or FX basis fit.
 
 ## Translating a USD adjustment into a quote
 

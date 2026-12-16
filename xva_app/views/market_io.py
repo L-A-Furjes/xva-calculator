@@ -100,7 +100,6 @@ def activate(ws: Workspace, m: Market, keep_shifts: bool) -> None:
         sigma_usd=None,
         sigma_eur=None,
         fx_vol=None,
-        fit_fx=False,
     )
     update(ws, market=m, book=b, settings=s, message=m.source + " applied")
 
@@ -318,13 +317,15 @@ def model(ws: Workspace) -> None:
                 step=1.0,
                 format="%.4f",
             )
+            flat = ws.settings.fx_vol
             fx = st.number_input(
-                "FX diffusion (%)",
+                "Flat FX volatility (%)",
                 0.0,
                 400.0,
-                float(dynamics.fx_vol * 100),
+                None if flat is None else flat * 100,
                 step=0.1,
                 format="%.4f",
+                placeholder="Leave empty to follow the ATM quotes",
             )
             if st.form_submit_button("Apply manual parameters", type="primary", width="stretch"):
                 s = replace(
@@ -333,8 +334,7 @@ def model(ws: Workspace) -> None:
                     a_eur=ay,
                     sigma_usd=sx / 1e4,
                     sigma_eur=sy / 1e4,
-                    fx_vol=fx / 100,
-                    fit_fx=False,
+                    fx_vol=None if fx is None else fx / 100,
                 )
                 update(ws, settings=s, message="Model overrides applied")
         if st.button("Restore market parameters", width="stretch"):
@@ -347,7 +347,6 @@ def model(ws: Workspace) -> None:
                     sigma_usd=None,
                     sigma_eur=None,
                     fx_vol=None,
-                    fit_fx=False,
                 ),
                 message="Pricing dynamics restored",
             )

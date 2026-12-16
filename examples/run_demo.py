@@ -28,13 +28,8 @@ def main() -> None:
     parser.add_argument(
         "--solve", action="store_true", help="Reprice the proposed coupon to break-even"
     )
-    parser.add_argument(
-        "--fit-fx", action="store_true", help="Fit the FX diffusion to all ATM variances"
-    )
     args = parser.parse_args()
-    settings = Settings(
-        paths=args.paths, seed=args.seed, steps_per_year=args.steps, fit_fx=args.fit_fx
-    )
+    settings = Settings(paths=args.paths, seed=args.seed, steps_per_year=args.steps)
     market = synthetic_market()
     book = preset(args.portfolio, market)
     r = value(book, market, settings)

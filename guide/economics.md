@@ -136,15 +136,15 @@ For a repriced break-even, the [solver](../xva_core/deal.py) evaluates $V_q(K)+\
 
 ## 5. Risk and wrong-way dependence
 
-[Risk shocks](../xva_core/risk.py) are forward finite differences in USD, stressed minus base. Curve and CDS shocks operate on par quotes followed by a rebuild. A client recovery shock keeps spreads fixed and rebuilds hazards. Rate and FX volatilities, mean reversion and correlations other than the specified input remain frozen. An active strip fit fixes its original diffusion during isolated shocks. A seed alone is insufficient if event dates differ, so the simulation fingerprint must match.
+[Risk shocks](../xva_core/risk.py) are forward finite differences in USD, stressed minus base. Curve and CDS shocks operate on par quotes followed by a rebuild. A client recovery shock keeps spreads fixed and rebuilds hazards. Rate volatilities, mean reversion and correlations other than the specified input remain frozen. ATM FX quotes also stay put, so a shock to rates or correlations bootstraps the spot volatility again. A seed alone is insufficient if event dates differ, so the simulation fingerprint must match.
 
 | Output | Shift |
 |---|---|
 | USD or EUR IR01 | +1 bp to OIS quotes in that currency |
 | Client or bank CS01 | +1 bp to the respective CDS strip |
-| Pillar sensitivities | +1 bp to one selected par instrument |
+| Pillar sensitivities | +1 bp to one par instrument, or +1 percentage point to one ATM FX quote |
 | FX delta | EUR/USD +1% relative |
-| FX vega | FX diffusion +1 percentage point |
+| FX vega | ATM FX volatility quotes +1 percentage point |
 | USD or EUR rate vol | Absolute rate diffusion +1 bp |
 | Funding or IM funding | +1 bp to its spread |
 | Client recovery | +1 percentage point |

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Protocol
@@ -38,6 +39,41 @@ def loading(a: float, tau: Array) -> Array:
 
 
 @dataclass(frozen=True)
+class SpotVol:
+    """Piecewise-constant EUR/USD spot volatility.
+
+    Each level applies up to its own date. The last one extends without end, so
+    a single pair describes a flat volatility.
+    """
+
+    times: tuple[float, ...]
+    levels: tuple[float, ...]
+
+    def __post_init__(self) -> None:
+        if not self.times or len(self.times) != len(self.levels):
+            raise ValueError("Give one spot volatility per date.")
+        for t, level in zip(self.times, self.levels, strict=True):
+            number("Volatility date", t, np.finfo(float).eps, np.inf)
+            number("fx_vol", level, 0.0, np.inf)
+        if np.any(np.diff(self.times) <= 0):
+            raise ValueError("Volatility dates must increase.")
+
+    def at(self, t: float | Array) -> Array:
+        """Level that applies just after each date."""
+        rows = np.searchsorted(self.times, t, side="right")
+        return np.asarray(self.levels)[np.minimum(rows, len(self.levels) - 1)]
+
+    def steps(self, end: float) -> Iterator[tuple[float, float, float]]:
+        """Split [0, end] into (start, stop, level) intervals."""
+        start = 0.0
+        for stop, level in zip((*self.times[:-1], np.inf), self.levels, strict=True):
+            if start >= end:
+                return
+            yield start, min(stop, end), level
+            start = stop
+
+
+@dataclass(frozen=True)
 class Model:
     """One fitted short-rate curve per currency, with USD per EUR spot.
 
@@ -52,15 +88,17 @@ class Model:
     sigma_usd: float = 0.010
     a_eur: float = 0.08
     sigma_eur: float = 0.008
-    fx_vol: float = 0.10
+    fx_vol: float | SpotVol = 0.10
     rho_de: float = 0.45
     rho_dx: float = -0.18
     rho_ex: float = 0.12
 
     def __post_init__(self) -> None:
         number("EUR/USD spot", self.spot, np.finfo(float).tiny, np.inf)
-        for key in ("a_usd", "a_eur", "sigma_usd", "sigma_eur", "fx_vol"):
+        for key in ("a_usd", "a_eur", "sigma_usd", "sigma_eur"):
             number(key, getattr(self, key), 0.0, np.inf)
+        if not isinstance(self.fx_vol, SpotVol):
+            number("fx_vol", self.fx_vol, 0.0, np.inf)
         for key in ("rho_de", "rho_dx", "rho_ex"):
             number(key, getattr(self, key), -1.0, 1.0)
         # Schur complement of the USD driver. At |rho_de| = 1 the EUR
@@ -73,6 +111,13 @@ class Model:
         for curve in (self.usd, self.eur):
             if abs(float(discount_factors(curve, 0.0)) - 1.0) > 1e-12:
                 raise ValueError("Both initial discount curves must start at one.")
+
+    @property
+    def spot_vol(self) -> SpotVol:
+        """The spot volatility by date, including when it is one flat number."""
+        if isinstance(self.fx_vol, SpotVol):
+            return self.fx_vol
+        return SpotVol((1.0,), (self.fx_vol,))
 
     @property
     def correlation(self) -> Array:

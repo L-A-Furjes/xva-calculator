@@ -22,7 +22,7 @@ from xva_app.design import (
 from xva_app.scenarios import scenarios
 from xva_app.state import Workspace
 from xva_core.engine.results import COMPONENTS
-from xva_core.risk import GREEKS, STRESSES, Impact, Shock, impact
+from xva_core.risk import GREEKS, LADDERS, STRESSES, Impact, Shock, impact
 
 # A rise in these measures is a cost. Their colours read the other way round.
 RISK_MEASURES = ("Peak PFE 95%", "SA-CCR EAD")
@@ -163,10 +163,13 @@ def risk_set(ws: Workspace, mode: str) -> None:
     family = mode
     if mode == "Buckets":
         with st.container(horizontal=True, vertical_alignment="center"):
-            title("Sensitivity by maturity", "Bump one input quote by 1 bp and bootstrap again.")
+            title(
+                "Sensitivity by maturity",
+                "Bump one quote by 1 bp, or 1 pp for FX volatility, and calibrate again.",
+            )
             family = st.segmented_control(
                 "Curve",
-                ["USD OIS", "EUR OIS", "Client CDS", "Bank CDS"],
+                list(LADDERS),
                 default="USD OIS",
                 required=True,
                 label_visibility="collapsed",
@@ -198,7 +201,7 @@ def risk_set(ws: Workspace, mode: str) -> None:
             else:
                 note(
                     "OIS buckets change clean value, exposure and discounting. CDS buckets recalibrate default weights, "
-                    "keeping the same joint rate and FX paths."
+                    "keeping the same joint rate and FX paths. FX buckets bootstrap the spot volatility again."
                 )
             return
     items = scenarios(ws, family)

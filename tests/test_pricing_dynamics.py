@@ -8,8 +8,17 @@ from numpy.testing import assert_allclose, assert_array_equal
 from scipy.integrate import quad
 from scipy.special import ndtr
 
-from xva_core.domain import Trade
-from xva_core.pricing import Model, clean_pv, fx_forward_vol, par_rate, price, simulate
+from xva_core.domain import Settings, Trade
+from xva_core.engine.credit import model_for
+from xva_core.pricing import (
+    Model,
+    SpotVol,
+    clean_pv,
+    fx_forward_vol,
+    par_rate,
+    price,
+    simulate,
+)
 from xva_core.pricing.gaussian import _transition
 
 
@@ -35,6 +44,8 @@ MODEL = Model(
     rho_ex=0.63,
 )
 GRID = [0.0, 0.02, 0.55, 1.7, 2.0, 4.25, 7.0]
+# Both volatility changes fall strictly inside a simulation step.
+TERM = replace(MODEL, fx_vol=SpotVol((1.0, 3.0, 9.0), (0.08, 0.25, 0.13)))
 
 
 def duration(a, t):
@@ -96,9 +107,10 @@ def test_seed_antithetics_and_unchanged_draws_after_bumps():
     assert_allclose(s.x_eur.mean(axis=1), expected_drift, atol=1e-15)
 
 
-def test_discounted_bond_and_converted_euro_martingales():
+@pytest.mark.parametrize("model", [MODEL, TERM])
+def test_discounted_bond_and_converted_euro_martingales(model):
     # A material EUR/FX correlation makes a missing quanto drift detectable.
-    s = simulate(MODEL, GRID, 32768, 987)
+    s = simulate(model, GRID, 32768, 987)
     for k in (3, 5, 6):
         t = s.times[k]
         d = s.discount[k]
@@ -110,30 +122,32 @@ def test_discounted_bond_and_converted_euro_martingales():
         check_paired_estimate(d * s.spot[k] * s.bond("EUR", k, 11), MODEL.spot * MODEL.eur.df(11))
 
 
-def test_discounted_positive_fx_exposure_matches_black_option_price():
+@pytest.mark.parametrize("model", [MODEL, TERM])
+def test_discounted_positive_fx_exposure_matches_black_option_price(model):
     """The positive part of the future FX mark is an option on the T-forward."""
     trade = Trade("FX", "FX", "A", "B", "EUR", 1e6, 7, 1.22, 1)
-    s = simulate(MODEL, GRID, 32768, 767)
+    s = simulate(model, GRID, 32768, 767)
     end = trade.maturity
 
     def forward_variance(u):
         load = np.array(
             [
-                MODEL.sigma_usd * duration(MODEL.a_usd, end - u),
-                -MODEL.sigma_eur * duration(MODEL.a_eur, end - u),
-                MODEL.fx_vol,
+                model.sigma_usd * duration(model.a_usd, end - u),
+                -model.sigma_eur * duration(model.a_eur, end - u),
+                float(model.spot_vol.at(u)),
             ]
         )
-        return load @ MODEL.correlation @ load
+        return load @ model.correlation @ load
 
-    forward = par_rate(trade, MODEL)
+    forward = par_rate(trade, model)
     for k in (3, 5, 6):
-        vol = np.sqrt(quad(forward_variance, 0, s.times[k])[0])
-        assert fx_forward_vol(MODEL, s.times[k], end) == pytest.approx(
-            vol / np.sqrt(s.times[k]), abs=1e-13
+        parts = [quad(forward_variance, a, b)[0] for a, b, _ in model.spot_vol.steps(s.times[k])]
+        vol = np.sqrt(sum(parts))
+        assert fx_forward_vol(model, s.times[k], end) == pytest.approx(
+            vol / np.sqrt(s.times[k]), abs=1e-12
         )
         d1 = np.log(forward / trade.strike) / vol + 0.5 * vol
-        black = MODEL.usd.df(end) * (forward * ndtr(d1) - trade.strike * ndtr(d1 - vol))
+        black = model.usd.df(end) * (forward * ndtr(d1) - trade.strike * ndtr(d1 - vol))
         before = price(trade, s, indices=[k], before_payment=True)[0]
         check_paired_estimate(s.discount[k] * np.maximum(before, 0), trade.notional * black)
 
@@ -271,6 +285,16 @@ def test_transition_at_rank_two_brownian_correlation(angle):
     assert_allclose(root @ root.T, cov, atol=0, rtol=2e-13)
 
 
+def test_volatility_knots_between_dates_do_not_change_flat_paths():
+    """A split volatility step must not bias states, whatever the grid spacing."""
+    split = replace(MODEL, fx_vol=SpotVol((0.3, 1.0, 2.0), (MODEL.fx_vol,) * 3))
+    fine = np.unique(np.append(GRID, [0.3, 1.0]))
+    a, b = simulate(split, GRID, 64, 91), simulate(MODEL, fine, 64, 91)
+    rows = np.searchsorted(fine, GRID)
+    for key in ("discount", "discount_eur", "x_usd", "x_eur", "spot"):
+        assert_allclose(getattr(a, key), getattr(b, key)[rows], rtol=1e-13, atol=1e-16)
+
+
 def test_unreasonable_volatility_fails_instead_of_returning_zero_discounts():
     explosive = replace(MODEL, a_usd=0, sigma_usd=4)
     with pytest.raises(ValueError, match="numeric range"):
@@ -282,10 +306,7 @@ def test_discounted_atm_exposure_reconciles_to_swaption_fit(ccy):
     """The analytics used for calibration and the path pricer must agree."""
     from xva_core.curves import hw_normal_vol, synthetic_market
 
-    m = synthetic_market()
-    model = Model(
-        m.usd, m.eur, m.spot, m.usd_hw.a, m.usd_hw.sigma, m.eur_hw.a, m.eur_hw.sigma, m.fx_vol
-    )
+    model = model_for(synthetic_market(), Settings())
     expiry, tenor = 2.0, 5
     payer = Trade("Swap", "IRS", "A", "B", ccy, 1e6, expiry + tenor, 0.0, 1, 1.0, expiry)
     payer = replace(payer, strike=par_rate(payer, model))

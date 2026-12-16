@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict
 
 from xlsxwriter import Workbook
@@ -9,7 +10,6 @@ from xlsxwriter.utility import xl_rowcol_to_cell
 
 from xva_core import __version__
 from xva_core.curves import CreditCurve
-from xva_core.curves.market import one_year_key
 from xva_core.domain import Credit
 from xva_core.engine.credit import credit_curves, model_for
 from xva_core.engine.results import Result
@@ -132,12 +132,13 @@ def assumptions(book: Workbook, result: Result) -> None:
     def origin(override: float | None, status: str) -> str:
         return "User override" if override is not None else status
 
+    horizon = max(t.maturity for t in result.book.trades)
+    fx_variance = sum(
+        level**2 * (stop - start) for start, stop, level in model.spot_vol.steps(horizon)
+    )
     fx_source = "Model assumption"
-    if s.fit_fx:
-        fx_source = "ATM strip fit, annualised variance errors"
-    elif m.fx_vols:
-        expiry = min(m.fx_vols, key=one_year_key).time
-        fx_source = f"ATM volatility proxy at {expiry:g}Y"
+    if not m.fx_atm.assumed:
+        fx_source = f"Bootstrapped to {len(m.fx_atm.times)} ATM quotes. See Market."
 
     block(
         24,
@@ -149,10 +150,10 @@ def assumptions(book: Workbook, result: Result) -> None:
                 "USD per EUR. Discount-factor parity assumes zero cross-currency basis.",
             ),
             (
-                "Annual FX diffusion",
-                model.fx_vol,
+                "FX spot volatility",
+                (fx_variance / horizon) ** 0.5,
                 RATE,
-                origin(s.fx_vol, fx_source),
+                f"Average to {horizon:g}Y. " + origin(s.fx_vol, fx_source),
             ),
             (
                 "USD mean reversion",
@@ -277,10 +278,20 @@ def market(book: Workbook, result: Result) -> None:
     tab.section(fx + 2, "EUR/USD forwards and ATM volatilities")
     tab.sheet.set_row(fx + 2, 6)
     tab.header(
-        fx + 4, ("Term (yr)", "Forward", "Parity", "Gap (pips)", "ATM vol", "Model vol", "Gap (pp)")
+        fx + 4,
+        (
+            "Term (yr)",
+            "Forward",
+            "Parity",
+            "Gap (pips)",
+            "ATM vol",
+            "Model vol",
+            "Gap (pp)",
+            "Spot vol",
+        ),
     )
     forwards = {point.time: point.observed for point in m.fx_forwards}
-    vols = {point.time: point.observed for point in m.fx_vols}
+    vols = {} if m.fx_atm.assumed else dict(zip(m.fx_atm.times, m.fx_atm.vols, strict=True))
     maturities = sorted(forwards.keys() | vols.keys())
     for i, term in enumerate(maturities, fx + 5):
         fwd, vol = forwards.get(term), vols.get(term)
@@ -295,8 +306,9 @@ def market(book: Workbook, result: Result) -> None:
                 vol,
                 implied,
                 Formula(f"(G{i}-F{i})*100", (implied - vol) * 100) if vol is not None else None,
+                float(model.spot_vol.at(math.nextafter(term, 0))),
             ),
-            (PRICE, PRICE, PRICE, BPS, RATE, RATE, BPS),
+            (PRICE, PRICE, PRICE, BPS, RATE, RATE, BPS, RATE),
         )
     end = fx + 5 + len(maturities)
     tab.note(

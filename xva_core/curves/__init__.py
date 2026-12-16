@@ -4,7 +4,17 @@ from .credit import CreditCurve, CreditQuotes, bootstrap_cds
 from .demo import custom_template, synthetic_market
 from .history import HistoricalEstimate, historical_estimate, historical_template
 from .imports import load_custom, load_snapshot
-from .market import CUSTOM, DEMO, SNAPSHOT, FXPoint, Market, QualityRow, Quote, tenor_years
+from .market import (
+    CUSTOM,
+    DEMO,
+    SNAPSHOT,
+    ATMVols,
+    FXPoint,
+    Market,
+    QualityRow,
+    Quote,
+    tenor_years,
+)
 from .rates import OISCurve, bootstrap_ois
 from .swaptions import FitPoint, HWFit, fit_hw, hw_normal_vol
 from .table import read_table
@@ -13,6 +23,7 @@ __all__ = [
     "CUSTOM",
     "DEMO",
     "SNAPSHOT",
+    "ATMVols",
     "CreditCurve",
     "CreditQuotes",
     "FXPoint",

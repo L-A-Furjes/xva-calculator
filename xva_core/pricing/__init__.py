@@ -1,18 +1,18 @@
 """Conditional USD pricing for fixed-for-floating IRS and EUR/USD forwards."""
 
-from .fx_fit import FXFit, fit_fx_vol
-from .gaussian import fx_forward_vol, simulate
+from .fx_vol import bootstrap_fx_vol, fx_forward_vol
+from .gaussian import simulate
 from .instruments import accrued, cashflows, clean_pv, par_rate, price, pv01, schedule
-from .rates import Model, States
+from .rates import Model, SpotVol, States
 
 __all__ = [
-    "FXFit",
     "Model",
+    "SpotVol",
     "States",
     "accrued",
+    "bootstrap_fx_vol",
     "cashflows",
     "clean_pv",
-    "fit_fx_vol",
     "fx_forward_vol",
     "par_rate",
     "price",

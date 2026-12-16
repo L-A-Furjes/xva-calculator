@@ -357,8 +357,8 @@ def risk_page(p: Paper, cases: Sequence[Impact], *, sensitivities: bool) -> None
         reserve=43,
     )
     p.note(
-        "One basis point is 0.0001 in decimal rates. One percentage point (pp) is 0.01. Relative volatility "
-        "shocks scale diffusion inputs. A CDS shock changes running spreads before hazard recalibration. "
+        "One basis point is 0.0001 in decimal rates. One percentage point (pp) is 0.01. Volatility "
+        "shocks scale both rate volatilities and the ATM FX quotes. A CDS shock changes running spreads before hazard recalibration. "
         "Displayed values are changes, including the sign of each cost."
     )
 

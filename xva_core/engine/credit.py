@@ -9,13 +9,17 @@ from scipy.special import exprel
 
 from xva_core.curves import CreditCurve, Market, bootstrap_cds
 from xva_core.domain import Credit, Settings
-from xva_core.pricing import Model, fit_fx_vol
+from xva_core.pricing import Model, bootstrap_fx_vol
 
 from .grid import Array, Grid
 
 
 def model_for(market: Market, settings: Settings) -> Model:
-    """Use calibrated dynamics unless an explicit model override was supplied."""
+    """Use calibrated dynamics unless an explicit model override was supplied.
+
+    The spot volatility comes last. It absorbs the rate dynamics and correlations
+    in force, so quoted ATM options keep their price when one of those moves.
+    """
     s = settings
     model = Model(
         usd=market.usd,
@@ -25,15 +29,14 @@ def model_for(market: Market, settings: Settings) -> Model:
         a_eur=market.eur_hw.a if s.a_eur is None else s.a_eur,
         sigma_usd=market.usd_hw.sigma if s.sigma_usd is None else s.sigma_usd,
         sigma_eur=market.eur_hw.sigma if s.sigma_eur is None else s.sigma_eur,
-        fx_vol=market.fx_vol if s.fx_vol is None else s.fx_vol,
         rho_de=s.rho_de,
         rho_dx=s.rho_dx,
         rho_ex=s.rho_ex,
     )
-    if s.fit_fx:
-        fit = fit_fx_vol(model, [(p.time, p.observed) for p in market.fx_vols])
-        return replace(model, fx_vol=fit.sigma)
-    return model
+    if s.fx_vol is not None:
+        return replace(model, fx_vol=s.fx_vol)
+    atm = market.fx_atm
+    return replace(model, fx_vol=bootstrap_fx_vol(model, zip(atm.times, atm.vols, strict=True)))
 
 
 def credit_curves(

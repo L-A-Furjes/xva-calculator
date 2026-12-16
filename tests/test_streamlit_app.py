@@ -54,6 +54,10 @@ def success(a: AppTest) -> None:
     assert not list(a.warning), [e.value for e in a.warning]
 
 
+def text(a: AppTest) -> str:
+    return " ".join(element.proto.body for element in a.get("html"))
+
+
 def view(a: AppTest, page: str) -> None:
     a.pills(key="view").set_value(page).run()
     success(a)
@@ -308,17 +312,26 @@ def test_dates_read_as_tenors(years, expected) -> None:
     assert horizon(years) == expected
 
 
-def test_fx_fit_is_optional_and_reversible() -> None:
+def test_flat_fx_override_is_visible_and_reversible() -> None:
     a = launch()
     view(a, "Market data")
     a.pills(key="section-market").set_value("FX").run()
+    success(a)
+    assert "10 ATM quotes" in text(a) and "reprices every quote" in text(a)
     before = a.session_state["desk"].result
-    a.button(key="fx-fit").click().run()
+    a.pills(key="section-market").set_value("Model").run()
+    flat = next(x for x in a.number_input if x.label.startswith("Flat FX"))
+    assert flat.value is None
+    flat.set_value(12.5)
+    next(b for b in a.button if b.label == "Apply manual parameters").click().run()
     success(a)
     after = a.session_state["desk"].result
     assert after.run_id == before.run_id
-    assert after.settings.fit_fx and after.xva.cva != before.xva.cva
-    a.button(key="fx-proxy").click().run()
+    assert after.settings.fx_vol == 0.125 and after.xva.cva != before.xva.cva
+    a.pills(key="section-market").set_value("FX").run()
+    assert "flat manual volatility" in text(a)
+    a.pills(key="section-market").set_value("Model").run()
+    next(b for b in a.button if b.label == "Restore market parameters").click().run()
     success(a)
     assert a.session_state["desk"].result.valuation_id == before.valuation_id
 

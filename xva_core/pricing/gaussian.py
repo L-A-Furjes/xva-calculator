@@ -9,9 +9,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy.linalg import expm
 
-from xva_core.domain import number
-
-from .rates import Array, Model, States, discount_factors, loading
+from .rates import TIME_TOL, Array, Model, States, discount_factors
 
 
 def _factor(cov: Array, h: float, a_d: float, a_e: float, de: float, dx: float, ex: float) -> Array:
@@ -74,40 +72,13 @@ def _transition(
     return transition, cov, _factor(cov, dt, a_d, a_e, de, dx, ex)
 
 
-def fx_forward_vol(model: Model, expiry: float, maturity: float | None = None) -> float:
-    """Annualised Black volatility of a EUR/USD option, in decimal units.
-
-    The option exercises at expiry on a forward delivered at maturity, which
-    defaults to expiry. A Gaussian change to the delivery-forward measure
-    shifts the log-forward mean and preserves its variance.
-    """
-    number("Option expiry", expiry, np.finfo(float).eps, np.inf)
-    if maturity is None:
-        maturity = expiry
-    number("FX delivery", maturity, expiry, np.inf)
-    _, _, root = _transition(
-        expiry, model.a_usd, model.a_eur, model.rho_de, model.rho_dx, model.rho_ex
-    )
-    remaining = np.asarray(maturity - expiry)
-    # log F(t,T) = log S(t) + log P_EUR(t,T) - log P_USD(t,T).
-    weights = np.array(
-        [
-            model.sigma_usd * loading(model.a_usd, remaining),
-            model.sigma_usd,
-            -model.sigma_eur * loading(model.a_eur, remaining),
-            -model.sigma_eur,
-            model.fx_vol,
-        ]
-    )
-    return float(np.linalg.norm(weights @ root) / math.sqrt(expiry))
-
-
 def simulate(model: Model, times: ArrayLike, paths: int, seed: int) -> States:
     """Sample exact joint states on an arbitrary increasing year-fraction grid.
 
     The RNG belongs to this call. Reuse its seed, grid and path count for paired
     scenarios. Column j is paired with j + paths / 2. Memory for random draws
     is bounded by the current step, independent of the length of the grid.
+    A change of spot volatility between two requested times gets its own step.
     """
     grid = np.array(times, dtype=float, copy=True)
     if (
@@ -127,16 +98,21 @@ def simulate(model: Model, times: ArrayLike, paths: int, seed: int) -> States:
     n = paths // 2
     log_d = np.log(discount_factors(model.usd, grid))
     log_e = np.log(discount_factors(model.eur, grid))
-    b_e = loading(model.a_eur, grid)
-    sd, se, sx = model.sigma_usd, model.sigma_eur, model.fx_vol
-    quanto = -model.rho_ex * se * sx
+    sd, se = model.sigma_usd, model.sigma_eur
+    vol = model.spot_vol
+    knots = [t for t in vol.times[:-1] if t < grid[-1] and np.abs(grid - t).min() > TIME_TOL]
+    clock = np.sort(np.append(grid, knots))
+    levels = vol.at((clock[1:] + clock[:-1]) / 2)
     xd, xe, spot, discount, discount_eur = (np.empty((len(grid), paths)) for _ in range(5))
     xd[0] = xe[0] = 0
     spot[0], discount[0], discount_eur[0] = model.spot, 1.0, 1.0
 
     centered = np.zeros((5, n))
     variance = np.zeros((5, 5))
-    for k, dt in enumerate(np.diff(grid), start=1):
+    fx_shock = np.zeros(n)
+    quanto = quanto_area = half_variance = 0.0
+    k = 0
+    for t, dt, sx in zip(clock[1:], np.diff(clock), levels, strict=True):
         a, q, root = _transition(
             float(dt),
             model.a_usd,
@@ -145,27 +121,35 @@ def simulate(model: Model, times: ArrayLike, paths: int, seed: int) -> States:
             model.rho_dx,
             model.rho_ex,
         )
-        centered = a @ centered + root @ rng.standard_normal((5, n))
+        shock = root @ rng.standard_normal((5, n))
+        centered = a @ centered + shock
         variance = a @ variance @ a.T + q
+        fx_shock += sx * shock[4]
+        half_variance += 0.5 * sx**2 * dt
+        # Mean of the EUR factor under the USD measure, then of its time integral.
+        # Integral B(u) du = B(t)^2 / 2 + a * integral B(u)^2 du over one step.
+        b, pull = a[3, 2], -model.rho_ex * se * sx
+        quanto_area += quanto * b + pull * (0.5 * b**2 + model.a_eur * q[3, 3])
+        quanto = a[2, 2] * quanto + pull * b
+        if t != grid[k + 1]:
+            continue
+        k += 1
         # The variance of each integrated OU is the convexity correction for
-        # exact curve fit. Integral B(u) du = B(t)^2 / 2 + a * integral B(u)^2 du.
-        var_d, var_e = variance[1, 1], variance[3, 3]
-        mean_d = -log_d[k] + 0.5 * sd**2 * var_d
-        mean_e = (
-            -log_e[k] + 0.5 * se**2 * var_e + quanto * (0.5 * b_e[k] ** 2 + model.a_eur * var_e)
-        )
-        mean_log_fx = mean_d - mean_e - 0.5 * sx**2 * grid[k]
+        # an exact fit to the initial curve.
+        mean_d = -log_d[k] + 0.5 * sd**2 * variance[1, 1]
+        mean_e = -log_e[k] + 0.5 * se**2 * variance[3, 3] + quanto_area
+        mean_log_fx = mean_d - mean_e - half_variance
         int_d, int_e = sd * centered[1], se * centered[3]
-        fx_shock = int_d - int_e + sx * centered[4]
+        log_fx = int_d - int_e + fx_shock
 
         xd[k, :n] = sd * centered[0]
         xd[k, n:] = -xd[k, :n]
-        xe[k, :n] = quanto * b_e[k] + se * centered[2]
-        xe[k, n:] = quanto * b_e[k] - se * centered[2]
+        xe[k, :n] = quanto + se * centered[2]
+        xe[k, n:] = quanto - se * centered[2]
         # Store logs first and exponentiate all rows in place at the end.
         discount[k, :n], discount[k, n:] = -mean_d - int_d, -mean_d + int_d
         discount_eur[k, :n], discount_eur[k, n:] = -mean_e - int_e, -mean_e + int_e
-        spot[k, :n], spot[k, n:] = mean_log_fx + fx_shock, mean_log_fx - fx_shock
+        spot[k, :n], spot[k, n:] = mean_log_fx + log_fx, mean_log_fx - log_fx
 
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
         for values in (discount, discount_eur, spot):

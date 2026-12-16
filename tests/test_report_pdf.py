@@ -221,7 +221,7 @@ def test_zero_and_short_portfolios(demo_market: Market, fast: Settings) -> None:
     s = replace(fast, fx_vol=0.0, sigma_usd=0.0)
     pages = _read(pdf_report(value(short, demo_market, s)))
     assert "1 trade / 1 counterparty / 1 netting set" in pages[0]
-    assert "Override" in pages[2] and "FX diffusion 0.000%" in pages[2]
+    assert "Override" in pages[2] and "FX spot volatility 0.000%" in pages[2]
     assert "All displayed measures are zero." in pages[3]
 
 

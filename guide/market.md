@@ -139,28 +139,34 @@ Fallbacks apply when quotes are missing, incompatible, insufficient or fail nume
 
 The EUR/USD outright reference is $F(0,T)=S_0D_{EUR}(T)/D_{USD}(T)$. The observed forwards are an independent comparison. The app does not force both local curves to match FX quotes or fit a basis spread. An outright more than 10% from parity fails the input check. Smaller residuals can reflect basis, settlement, calendar or data differences. See the [BIS discussion of covered interest parity and basis](https://www.bis.org/publications/qr-201609/covered-interest-parity-lost-understanding-cross-currency-basis).
 
-By default, the ATM volatility nearest one year sets the flat **spot diffusion** parameter. A tie selects the shorter tenor. Missing all FX volatilities triggers an explicit 10% assumption. A decline in observed ATM total variance prompts a convention check. These diagnostics do not calibrate a smile or local volatility.
+### Spot volatility
 
-The spot diffusion differs from the Black volatility of a forward under stochastic rates. `market.fx_vols` pairs observations with a flat diffusion reference. For model-implied volatility use `xva_core.pricing.fx_forward_vol(model, expiry, maturity)`, which includes both rate dynamics and their correlations with FX.
+The model keeps one **spot volatility** per interval between quoted expiries and solves for them in order, shortest first. Every ATM quote is then repriced exactly. Missing all FX volatilities triggers an explicit 10% assumption. A decline in observed ATM total variance prompts a convention check.
 
-### Optional fit to Black variances
-
-Use **Market data → FX → Apply FX fit and run**, or `Settings(fit_fx=True)`. The source is still synthetic or imported, independently of this modelling choice. The fit assumes an ATM Black volatility strip with immediate delivery at option expiry. Check the original delta, settlement and ATM conventions before using imported data. With fixed rate dynamics and correlations, the instantaneous forward loadings on the three Brownian motions at time $u$ are
+The spot volatility differs from the Black volatility of a forward because rates are random too. With fixed rate dynamics and correlations, the instantaneous forward loadings on the three Brownian motions at time $u$ are
 
 $$
-\ell(u,T)=(\sigma_d B_{a_d}(T-u),-\sigma_e B_{a_e}(T-u),x).
+\ell(u,T)=(\sigma_d B_{a_d}(T-u),-\sigma_e B_{a_e}(T-u),\sigma_x(u)).
 $$
 
-This follows from the [forward FX dynamics of Grzelak and Oosterlee](https://ir.cwi.nl/pub/18789/18789D.pdf#page=8) for constant spot diffusion $x$. If $R$ denotes the Brownian correlation matrix, the annualised Black variance for expiry $T_i$ is
+This follows from the [forward FX dynamics of Grzelak and Oosterlee](https://ir.cwi.nl/pub/18789/18789D.pdf#page=8). If $R$ denotes the Brownian correlation matrix, the total Black variance for expiry $T_i$ is
 
 $$
-v_i(x)=\frac{1}{T_i}\int_0^{T_i} \ell(u,T_i) R \ell(u,T_i)^\top \,du
-       =x^2+2b_i x+c_i.
+q_i^2T_i=\int_0^{T_i} \ell(u,T_i) R \ell(u,T_i)^\top \,du
+       =x_i^2\,\delta_i+2c_i x_i+V_i,\qquad \delta_i=T_i-T_{i-1}.
 $$
 
-The [fitter](../xva_core/pricing/fx_fit.py) recovers the coefficients from the exact Gaussian covariance. It minimises $\sum_i(v_i(x)-q_i^2)^2$ over $0\le x\le 1$, where $q_i$ is the observed annualised Black volatility in decimals. All quoted expiries carry equal weight in **variance** space. Check the real roots of the cubic derivative and the two boundary values. The application rejects boundary solutions and ambiguous minima. At least two distinct expiries are required.
+Here $x_i$ is the unknown level on $(T_{i-1},T_i]$, $c_i$ is the covariance of that interval with the two rates and $V_i$ collects the rate variance and the earlier levels. The [bootstrap](../xva_core/pricing/fx_vol.py) takes the larger root of this quadratic. If the quoted variance is below what the model can reach, it keeps the closest level and the FX page shows the remaining gap. The last level extends beyond the last quote.
 
-The display reports errors in **volatility** units, $10^4(\sqrt{v_i(x)}-q_i)$, and their root mean square. This secondary metric can increase even when the variance objective falls. A single diffusion can leave material residuals. The [independent tests](../tests/test_fx_fit.py) use direct numerical integration of the three loadings and a separate scalar optimiser. A change to base-case correlations refits an active strip. Isolated risk shocks freeze the other fitted parameters. The FX vega in the risk page bumps the spot diffusion by one percentage point.
+| Expiry | ATM quote | Spot volatility on the interval | Part of the quote due to rates |
+|---|---:|---:|---:|
+| 1Y | 10.430% | 10.897% | −0.14 pp |
+| 3Y | 11.043% | 11.917% | −0.30 pp |
+| 10Y | 11.389% | 11.520% | −0.26 pp |
+
+In the demo both rate correlations lower the variance of a long forward, so reading a spot volatility straight from a quote would understate it. The strip is assumed to be ATM Black volatility with immediate delivery at expiry. Check the original delta, settlement and ATM conventions before using imported data. There is no smile. `Settings(fx_vol=0.10)` replaces the strip with one flat spot volatility, and `xva_core.pricing.fx_forward_vol(model, expiry, maturity)` returns the model-implied Black volatility in either case.
+
+The [independent tests](../tests/test_fx_vol.py) integrate the three loadings numerically, recover a known step function with volatility changes inside simulation steps, and check that a shock to rates or correlations leaves every ATM quote repriced. The FX vega on the risk page bumps the **quotes** by one percentage point. Its ladder bumps one expiry at a time.
 
 ## Historical estimates
 
