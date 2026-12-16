@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from time import perf_counter
 
@@ -16,6 +17,14 @@ from xva_core.engine.results import Result
 from xva_core.engine.valuation import value
 from xva_core.portfolios import candidate, preset
 from xva_core.risk import Impact, Shock
+
+
+def local_enabled() -> bool:
+    """An explicit local opt-in and a loopback listener are both required."""
+    return st.get_option("server.address") in ("127.0.0.1", "::1", "localhost") and bool(
+        os.environ.get("XVA_SNAPSHOT_PATH") or os.environ.get("XVA_LOCAL_MARKET") == "1"
+    )
+
 
 VIEWS = (
     "Overview",

@@ -22,7 +22,7 @@ from xva_app.design import (
     title,
     usd,
 )
-from xva_app.state import Workspace, update
+from xva_app.state import Workspace, local_enabled, update
 from xva_core.curves import synthetic_market
 from xva_core.domain import Trade
 from xva_core.engine.credit import model_for
@@ -69,6 +69,9 @@ def remove(ws: Workspace, trade: Trade) -> None:
 
 @st.dialog("Import positions", width="large")
 def upload(ws: Workspace) -> None:
+    if not local_enabled():
+        note("File imports require the local setup.", "warn")
+        return
     note(
         "Use fictional or approved inputs only. Files are sent to the server for valuation. "
         "Never upload a proprietary market workbook here.",
@@ -366,8 +369,15 @@ def breakdown(ws: Workspace) -> None:
 def portfolio(ws: Workspace) -> None:
     r = ws.result
     with st.container(horizontal=True, vertical_alignment="center"):
-        head("Portfolio", "Trade inventory and legal terms in the current session.")
-        if st.button("Import", icon=":material/upload:", key="import-positions"):
+        head(
+            "Portfolio",
+            "Trade inventory and legal terms in the current session."
+            if local_enabled()
+            else "Synthetic demo · Use fictional positions and counterparties only.",
+        )
+        if local_enabled() and st.button(
+            "Import", icon=":material/upload:", key="import-positions"
+        ):
             upload(ws)
         if st.button("New trade", icon=":material/add:", type="primary", key="new-trade"):
             edit(ws, ticket_template(ws.book), "New")

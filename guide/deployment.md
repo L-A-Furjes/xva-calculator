@@ -39,7 +39,7 @@ Streamlit reads [.streamlit/config.toml](../.streamlit/config.toml) relative to 
 
 ## Private snapshot on a trusted machine
 
-Keep the source file outside the repository. Start a **separate local process** on loopback with a temporary opt-in. The public configuration contains neither a file path nor credentials.
+The hosted demo is synthetic only. Portfolio uploads, replay files, market tables, private snapshots and user histories require an explicit local opt-in. Keep source files outside the repository. Start a **separate local process** on loopback. The public configuration contains neither a file path nor credentials.
 
 ```sh
 XVA_LOCAL_MARKET=1 streamlit run xva_app/app.py --server.address=127.0.0.1 --server.port=8502
@@ -58,7 +58,7 @@ Substitute the approved local workbook path for the example. For a graphical fil
 To end the analysis, choose **Synthetic Demo → Reset synthetic demo**, close the tab and stop the process. Do not expose the private process with a proxy, tunnel, port forward or shared host. Loopback is a deployment guard, with no user authentication or encryption layer. Anyone with access to the local process might use a configured file.
 
 * [Market formats](market.md) describe units, quality flags and the `Export` worksheet. A source change retains the book's fixed contractual terms and reinterprets remaining maturities at the new date. There is no automatic ageing through past reset dates.
-* The app disables reports and position downloads on imported markets or applied user histories. Public custom tables and portfolio uploads go to the server for valuation. Only upload fictional or explicitly approved data there. A portfolio on a synthetic market still contains its own trade and name details.
+* The app disables reports and position downloads on imported markets or applied user histories. The default process exposes no file upload controls. Enter fictional trade terms only in the public demo. The local process handles uploaded files on the machine that runs Streamlit. A portfolio on a synthetic market still contains its own trade and name details.
 * Reject publication of raw quotations, local screenshots, personal documents, configuration files and derived results. Ignore rules reduce accidents. They do not remove previously tracked content or rewrite history. Review both the future release tree and the intended public history.
 
 ## Pre-release checks

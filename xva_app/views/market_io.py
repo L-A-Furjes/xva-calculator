@@ -9,7 +9,7 @@ from pathlib import Path
 import streamlit as st
 
 from xva_app.design import Metric, cell, note, pct, stamp, stats, table, title
-from xva_app.state import Workspace, update
+from xva_app.state import Workspace, local_enabled, update
 from xva_core.curves import (
     CUSTOM,
     DEMO,
@@ -25,13 +25,6 @@ from xva_core.curves import (
 from xva_core.domain import Settings
 from xva_core.engine.credit import model_for
 from xva_core.portfolios import preset
-
-
-def local_enabled() -> bool:
-    """An explicit local opt-in and a loopback listener are both required."""
-    return st.get_option("server.address") in ("127.0.0.1", "::1", "localhost") and bool(
-        os.environ.get("XVA_SNAPSHOT_PATH") or os.environ.get("XVA_LOCAL_MARKET") == "1"
-    )
 
 
 def snapshot_bytes() -> bytes:
@@ -116,14 +109,21 @@ def sources(ws: Workspace) -> None:
     left, right = st.columns([1, 1.48])
     with left, st.container(key="panel-source-switch"):
         title("Market source", "Active · " + ws.market.source)
-        modes = [DEMO, SNAPSHOT, CUSTOM]
         local = local_enabled()
-        choice = st.selectbox(
-            "Load a market",
-            modes,
-            index=modes.index(ws.market.source),
-            key=f"load-market-{ws.revision}",
-        )
+        choice = DEMO
+        if local:
+            modes = [DEMO, SNAPSHOT, CUSTOM]
+            choice = st.selectbox(
+                "Load a market",
+                modes,
+                index=modes.index(ws.market.source),
+                key=f"load-market-{ws.revision}",
+            )
+        else:
+            note(
+                "Synthetic market only. File imports are available in the local setup. "
+                "Use fictional positions and assumptions in this demo."
+            )
         if choice == DEMO:
             note(
                 "The demo is generated independently and runs offline. Resetting creates a fresh cross-asset portfolio "
@@ -139,12 +139,6 @@ def sources(ws: Workspace) -> None:
                     historical=False,
                     message="Synthetic demo restored",
                 )
-        elif choice == SNAPSHOT and not local:
-            note("Private workbook import is disabled on this server.", "warn")
-            note(
-                "On a trusted local machine set XVA_LOCAL_MARKET=1 and launch Streamlit with "
-                "--server.address=127.0.0.1. The public deployment has no workbook access."
-            )
         else:
             local_file = choice == SNAPSHOT
             ready = local_file and bool(os.environ.get("XVA_SNAPSHOT_PATH"))
@@ -225,18 +219,22 @@ def history(ws: Workspace) -> None:
     title(
         "Historical estimation", "Annualised, physical-measure proxies using 250 weekdays per year."
     )
-    note(
-        "History files go to this server. Use only approved files, or try the synthetic example. "
-        "Each series requires date and rate columns. FX is a USD-per-EUR level."
-    )
-    source = st.segmented_control(
-        "History",
-        ["Synthetic example", "My files"],
-        default="Synthetic example",
-        required=True,
-        label_visibility="collapsed",
-        key="filter-history",
-    )
+    source = "Synthetic example"
+    if local_enabled():
+        note(
+            "History files go to this server. Use only approved files, or try the synthetic example. "
+            "Each series requires date and rate columns. FX is a USD-per-EUR level."
+        )
+        source = st.segmented_control(
+            "History",
+            ["Synthetic example", "My files"],
+            default="Synthetic example",
+            required=True,
+            label_visibility="collapsed",
+            key="filter-history",
+        )
+    else:
+        note("Synthetic history for USD rates, EUR rates and EUR/USD. Estimates are illustrative.")
     percent = True
     if source == "Synthetic example":
         files = historical_template()

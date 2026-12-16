@@ -27,6 +27,8 @@ On a machine with Google Chrome installed, `python examples/check_browser.py --c
 | CPython 3.12.16, macOS arm64 | 350 | 98.01% |
 | CPython 3.13.5, macOS arm64 | 350 | 98.01% |
 
+These initial runs preceded four additional checks on the file controls. With those checks, the release candidate passed 354 tests on CPython 3.11.15 with 98.01% core coverage. The browser check exercises a synthetic-only server and a separate loopback process with file imports enabled.
+
 Coverage measures executed source. On Python 3.11 the core report counted 3,981 statements with 49 missed and 1,094 branch opportunities with 50 missed. Coverage.py combines the two counts. With the interface also included the rounded score was **91%**. The browser process is outside that measurement. The [original line coverage](audit.md) used an older codebase and a different denominator.
 
 ## Independent tests

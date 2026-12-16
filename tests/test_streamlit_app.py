@@ -12,8 +12,8 @@ from streamlit.testing.v1 import AppTest
 from xva_app import state
 from xva_app.design import usd
 from xva_app.scenarios import scenarios
-from xva_app.state import Workspace
-from xva_app.views.market_io import local_enabled, snapshot_bytes
+from xva_app.state import Workspace, local_enabled
+from xva_app.views.market_io import snapshot_bytes
 from xva_core.curves import CreditQuotes, custom_template, load_custom
 from xva_core.domain import Settings
 from xva_core.engine.valuation import value
@@ -164,6 +164,44 @@ def test_cached_scenarios_and_restrictions(cross, demo_market, fast) -> None:
     assert len(scenarios(ws, "Sensitivities")) == len(GREEKS)
     assert len(scenarios(ws, "USD OIS")) == len(low.usd.times)
     assert len(scenarios(ws, "Client CDS")) == 3
+
+
+@pytest.mark.parametrize(
+    "address,opt_in,expected",
+    [
+        (None, False, False),
+        ("0.0.0.0", True, False),
+        ("127.0.0.1", False, False),
+        ("127.0.0.1", True, True),
+    ],
+)
+def test_upload_controls_require_a_trusted_local_process(
+    monkeypatch, address, opt_in, expected
+) -> None:
+    monkeypatch.delenv("XVA_SNAPSHOT_PATH", raising=False)
+    monkeypatch.setenv("XVA_LOCAL_MARKET", "1" if opt_in else "0")
+    get_option = state.st.get_option
+    with patch(
+        "xva_app.state.st.get_option",
+        side_effect=lambda key: address if key == "server.address" else get_option(key),
+    ):
+        assert local_enabled() is expected
+        a = launch()
+        view(a, "Portfolio")
+        assert any(b.key == "import-positions" for b in a.button) is expected
+        view(a, "Market data")
+        for tab in ("Model", "Data & import"):
+            a.pills(key="section-market").set_value(tab).run()
+            success(a)
+            if tab == "Model":
+                assert any(c.key == "filter-history" for c in a.segmented_control) is expected
+            else:
+                assert (
+                    any((c.key or "").startswith("load-market-") for c in a.selectbox) is expected
+                )
+            if not expected:
+                assert not a.get("file_uploader")
+                assert a.session_state["desk"].market.source == "Synthetic Demo"
 
 
 def test_private_source_and_session_export_lock(monkeypatch, tmp_path) -> None:

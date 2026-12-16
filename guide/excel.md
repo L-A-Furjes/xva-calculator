@@ -11,7 +11,7 @@
 - **Assumptions**, **Market** and **Credit** record the effective inputs, seed, path count, diagnostics and [model limits](model.md). The original swaption fit precedes any overrides.
 - **Ticket**, **Stress** and **Sensitivities** appear when supplied. A ticket may add event dates or revise credit and collateral terms across its three comparison books. The quote freezes xVA at the candidate strike. Each risk row gives the change from base for its stated shock.
 
-Excel formulas update totals and reconciliations. Repricing requires the Python engine. Edit **Portfolio**, keep its row 5 headers and reimport it in the app. An import can contain 1 to 100 trades and must fit the 4 MiB upload limit. For a very dense time grid, export the portfolio CSV separately. Each row repeats the active credit and collateral terms. Portfolio reimport omits inactive agreements and simulation settings. Use a scenario JSON for a full replay.
+Excel formulas update totals and reconciliations. Repricing requires the Python engine. Edit **Portfolio**, keep its row 5 headers and reimport it in a [local file session](deployment.md#private-snapshot-on-a-trusted-machine). An import can contain 1 to 100 trades and must fit the 4 MiB upload limit. For a very dense time grid, export the portfolio CSV separately. Each row repeats the active credit and collateral terms. Portfolio reimport omits inactive agreements and simulation settings. Use a scenario JSON for a full replay.
 
 ## Offline verification
 

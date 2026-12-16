@@ -84,7 +84,7 @@ A shock returns changes from the base. The profile on an impact contains the str
 
 ## Position files and replay
 
-Use **Portfolio → Import**. A trade table is a UTF-8 CSV or the first worksheet of a plain XLSX file, with row 1 containing the following fields. Download a template from a synthetic session for an executable example.
+Start the [local file session](deployment.md#private-snapshot-on-a-trusted-machine) and use **Portfolio → Import**. A trade table is a UTF-8 CSV or the first worksheet of a plain XLSX file, with row 1 containing the following fields. Download a template from a synthetic session for an executable example.
 
 ```text
 id,product,counterparty,netting_set,currency,notional,maturity,strike,direction,frequency,start,margined,threshold,mta,frequency_days,mpor_days,im,spread_bp,recovery

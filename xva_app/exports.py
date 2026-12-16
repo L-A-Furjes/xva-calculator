@@ -113,7 +113,7 @@ def exports(ws: Workspace) -> None:
     st.divider()
     title(
         "Data and replay",
-        "The JSON file restores the base portfolio and settings through Portfolio → Import. "
+        "In local file mode, restore the base portfolio and settings from JSON through Portfolio → Import. "
         "The proposal and computed scenarios remain separate.",
     )
     a, b, c = st.columns(3)

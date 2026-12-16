@@ -31,13 +31,15 @@ SIZES = ((1440, 900), (1920, 1080), (1280, 800), (820, 1180), (390, 844))
 
 
 @contextmanager
-def local_server() -> Iterator[str]:
+def local_server(*, allow_files: bool = False) -> Iterator[str]:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{port}/"
     env = {k: v for k, v in os.environ.items() if not k.startswith("XVA_")}
     env["STREAMLIT_BROWSER_GATHER_USAGE_STATS"] = "false"
+    if allow_files:
+        env["XVA_LOCAL_MARKET"] = "1"
     server = subprocess.Popen(
         [
             sys.executable,
@@ -100,7 +102,7 @@ def inspect(page: Page, folder: Path | None) -> None:
         print(f"{name} checked at {len(SIZES)} viewport sizes", flush=True)
 
 
-def exercise(page: Page) -> None:
+def exercise(page: Page) -> bytes:
     """Download a synthetic valuation, book the proposed trade and restore the book."""
     from io import BytesIO
     from math import isclose
@@ -169,11 +171,12 @@ def exercise(page: Page) -> None:
     page.locator(".st-key-book-ticket button").first.click()
     page.locator(".desksize").filter(has_text="10 trades").wait_for()
     go("Portfolio")
-    page.locator(".st-key-import-positions button").first.click()
-    page.locator('[role="dialog"] input[type="file"]').set_input_files(
-        {"name": "positions.csv", "mimeType": "text/csv", "buffer": positions}
-    )
-    page.get_by_text("Replace portfolio", exact=True).first.click()
+    assert not page.locator(".st-key-import-positions button").count()
+    go("Market data")
+    page.get_by_text("Data & import", exact=True).first.click()
+    page.get_by_text("Synthetic market only", exact=False).first.wait_for()
+    assert not page.locator('input[type="file"]').count()
+    page.get_by_text("Reset synthetic demo", exact=True).first.click()
     page.locator(".desksize").filter(has_text="9 trades").wait_for()
     go("Exposure")
     page.get_by_text("Compare CSAs", exact=True).first.click()
@@ -183,12 +186,28 @@ def exercise(page: Page) -> None:
     page.get_by_text("Sensitivities", exact=True).first.click()
     page.get_by_text("USD IR01", exact=True).first.wait_for()
     go("Market data")
-    page.get_by_text("Data & import", exact=True).first.click()
-    page.locator('[class*="st-key-load-market"]').get_by_role("combobox").first.click()
-    page.get_by_role("option", name="Local Market Snapshot").click()
-    page.get_by_text("Private workbook import is disabled", exact=False).first.wait_for()
+    page.locator(".st-key-section-market").get_by_text("Model", exact=True).click()
+    page.get_by_text("Synthetic history for", exact=False).first.wait_for()
+    assert not page.locator('input[type="file"]').count()
     assert not page.locator('[data-testid="stException"]').count()
-    print("Quote, booking, CSV restoration, CSA, risk and public import gate checked.", flush=True)
+    print("Quote, booking, reset, CSA, risk and public import gates checked.", flush=True)
+    return positions
+
+
+def restore_local(page: Page, positions: bytes) -> None:
+    """Check that the separate local file workflow still restores a synthetic CSV."""
+    page.locator(".st-key-view").get_by_text("Deal pricing", exact=True).click()
+    page.locator(".st-key-book-ticket button").first.click()
+    page.locator(".desksize").filter(has_text="10 trades").wait_for()
+    page.locator(".st-key-view").get_by_text("Portfolio", exact=True).click()
+    page.locator(".st-key-import-positions button").first.click()
+    page.locator('[role="dialog"] input[type="file"]').set_input_files(
+        {"name": "positions.csv", "mimeType": "text/csv", "buffer": positions}
+    )
+    page.get_by_text("Replace portfolio", exact=True).first.click()
+    page.locator(".desksize").filter(has_text="9 trades").wait_for()
+    assert not page.locator('[data-testid="stException"]').count()
+    print("Local CSV restoration checked.", flush=True)
 
 
 def main() -> None:
@@ -206,11 +225,12 @@ def main() -> None:
             page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="en-US")
             page.set_default_timeout(60_000)
             page.on("pageerror", lambda error: errors.append(str(error)))
+            origins = [url]
             page.route(
                 "**/*",
                 lambda route: (
                     route.continue_()
-                    if route.request.url.startswith((url, "data:", "blob:"))
+                    if route.request.url.startswith((*origins, "data:", "blob:"))
                     else route.abort()
                 ),
             )
@@ -218,7 +238,12 @@ def main() -> None:
             page.get_by_text("Synthetic Demo", exact=True).first.wait_for()
             inspect(page, args.screenshots)
             if args.exercise:
-                exercise(page)
+                positions = exercise(page)
+                with local_server(allow_files=True) as private_url:
+                    origins.append(private_url)
+                    page.goto(private_url)
+                    page.get_by_text("Synthetic Demo", exact=True).first.wait_for()
+                    restore_local(page, positions)
             if errors:
                 raise AssertionError(errors)
         finally:

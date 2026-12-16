@@ -6,7 +6,7 @@
 
 In the opening example, a USD 50m payer swap costs **53,742 USD** in standalone adjustments. Adding it to an existing agreement **improves** the bank's valuation by **50,954 USD** at the clean par coupon. The difference comes from the positions already on the book.
 
-[Run locally](#run-locally) · [Price the swap](#price-the-swap) · [Validation](#validation) · [Technical guides](#technical-guides)
+[Open the live demo](https://xva-calculator.streamlit.app/) · [Run locally](#run-locally) · [Price the swap](#price-the-swap) · [Validation](#validation) · [Technical guides](#technical-guides)
 
 ![Synthetic portfolio with the exposure distribution, signed valuation bridge, counterparty concentration and proposed trade](guide/images/overview.png)
 
@@ -67,7 +67,7 @@ In **Exposure → Profile → No CSA**, the dashed unsecured 95% quantile peaks 
 
 | Explore | What to try |
 |---|---|
-| **Portfolio** | Edit, duplicate, import or remove a position. Load *Offset & netting* and move one swap to the other legal set. |
+| **Portfolio** | Edit, duplicate or remove a position. Import files in local mode. Load *Offset & netting* and move one swap to the other legal set. |
 | **Deal pricing** | Compare standalone, matched before and after books. Inspect clean value, incremental xVA, EAD and the all-in rate or outright. |
 | **Exposure** | Change the call frequency, threshold, minimum transfer, margin period or initial margin. Examine balances and remove-one-trade contributions. |
 | **xVA** | Reconcile five components, compare wrong-way dependence with independence and inspect sampling intervals. |
@@ -88,7 +88,7 @@ In **Exposure → Profile → No CSA**, the dashed unsecured 95% quantile peaks 
 
 **Synthetic Demo** runs offline after installation. **Custom Market Data** accepts a documented CSV or XLSX table. The separate **Local Market Snapshot** workflow requires an opted-in loopback server. A missing volatility remains visible. An IBOR swaption grid cannot calibrate an overnight index by relabelling it.
 
-Use public uploads only for approved fictional examples. Browser uploads are processed on the server. Keep confidential files outside the repository and work on a trusted local machine. The application disables downloads for imported markets and applied user histories. See [market conventions](guide/market.md) and [local setup](guide/deployment.md#private-snapshot-on-a-trusted-machine).
+The public demo uses synthetic quotes and history. It accepts no file uploads. Use fictional trade terms only. Portfolio files, custom market tables and histories require the same local setup as snapshots. Keep confidential files outside the repository and work on a trusted local machine. The application disables downloads for imported markets and applied user histories. See [market conventions](guide/market.md) and [local setup](guide/deployment.md#private-snapshot-on-a-trusted-machine).
 
 ## Architecture
 
@@ -122,7 +122,7 @@ python examples/check_numerics.py --runs 16
 python examples/benchmark.py --paths 2048 --repeat 5 --full
 ```
 
-Local runs on Python 3.11, 3.12 and 3.13 each passed **350 tests** with **98.01% core coverage including branches**. Comparisons include QuantLib conditional bonds and a swap, analytic option prices, independent covariance quadrature, future-path perturbation, a cash and margin ledger, and Basel examples. These are local results. [Detailed measurements and sampling error](guide/validation.md).
+The initial validation suite passed 350 tests on Python 3.11, 3.12 and 3.13 with **98.01% core coverage including branches**. The release suite adds four file-access cases and passed **354 tests** on Python 3.11. Comparisons include QuantLib conditional bonds and a swap, analytic option prices, independent covariance quadrature, future-path perturbation, a cash and margin ledger, and Basel examples. These are local results. [Detailed measurements and sampling error](guide/validation.md).
 
 On macOS arm64, CPython 3.11.15, NumPy 2.4.6 and SciPy 1.17.1, the 2,048-path case with 926 state dates took a median **0.195 s** for one portfolio and **0.247 s** for a three-book ticket over five warm repetitions. These figures exclude imports and UI rendering. For sensitivity review, use multiple seeds and larger runs. The 99th percentile is sparse at the demo size.
 
