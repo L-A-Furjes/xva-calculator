@@ -21,6 +21,7 @@ python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+python -I -c "import xva_core.engine, xva_app.views"
 streamlit run xva_app/app.py
 ```
 
@@ -109,7 +110,8 @@ print(deal.delta.items(), deal.shift, deal.uncertainty.se)
 ## Validation
 
 ```sh
-python -m pip install -e ".[ui,dev,benchmark,browser]"
+python -m pip install ".[ui,dev,benchmark,browser]"
+python -I -c "import xva_core.engine, xva_app.views"
 python -m ruff check .
 python -m ruff format --check .
 python -m mypy xva_core xva_app

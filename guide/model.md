@@ -179,7 +179,7 @@ For signed incremental adjustment $\Delta X$, the frozen-adjustment break-even s
 Install the optional benchmark dependency for the QuantLib comparisons. The rest of the checks run with the development dependencies.
 
 ```bash
-python -m pip install -e ".[dev,benchmark]"
+python -m pip install ".[dev,benchmark]"
 python -m pytest -q -s tests/test_pricing_contracts.py tests/test_pricing_dynamics.py
 ```
 

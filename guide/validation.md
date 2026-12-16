@@ -8,7 +8,8 @@ From the repository root in an isolated Python environment, install the pinned U
 
 ```sh
 python -m pip install -r requirements.txt
-python -m pip install -e ".[ui,dev,benchmark,browser]"
+python -m pip install ".[ui,dev,benchmark,browser]"
+python -I -c "import xva_core.engine, xva_app.views"
 python -m pip check
 python -m ruff check .
 python -m ruff format --check .
@@ -122,6 +123,8 @@ At 2,048 paths a synthetic market rebuild took a median 0.0090 s, 11 stress test
 
 ## Browser and report checks
 
-The application was exercised in headless Chrome with desktop viewports of 1,440 × 900, 1,920 × 1,080 and 1,280 × 800, plus 820 × 1,180 and 390 × 844. Both palettes were checked across all nine pages. A separate resize pass covered 28 widths between 320 and 1,680 px per page. Wide tables have their own horizontal scroll region. Tests covered navigation, edits, a new position, margin changes, running a simulation, quote solving, scenarios, imports, failures and downloads. This is browser emulation on macOS, with no physical touch-device, Safari or hosted validation.
+The application was exercised in headless Chrome with desktop viewports of 1,440 × 900, 1,920 × 1,080 and 1,280 × 800, plus 820 × 1,180 and 390 × 844. Both palettes were checked across all nine pages. A separate resize pass covered 28 widths between 320 and 1,680 px per page. Wide tables have their own horizontal scroll region. Tests covered navigation, edits, a new position, margin changes, running a simulation, quote solving, scenarios, imports, failures and downloads.
+
+Independent runs in Playwright WebKit 27.2 checked the same 45 viewport and page combinations in the dark theme and exercised the quote, booking, CSV restoration, CSA comparison, risk analysis, five downloads and private import guard. Emulated iPhone 13 and Pixel 7 sessions in WebKit and Chrome also completed all nine pages, solved the coupon and compared agreements using touch events. These are desktop browser tests on macOS. Physical devices, Safari and hosted deployment remain unverified. Firefox could not launch an isolated profile in this environment.
 
 The synthetic end-to-end run generated a 10-page PDF and 12-sheet workbook with the proposal, 11 stresses and 12 sensitivities included. The PDF was rasterised and visually inspected. A separate spreadsheet engine recalculated 245 formulas, reconciled 2,033 numeric cells and propagated then reversed a test input change. LibreOffice supplied a print check. Native Microsoft Excel was not part of this test. The CSV and JSON files were checked against regenerated outputs and the portfolio worksheet was reimported. See [workbook](excel.md) and [report](pdf.md) for the calculation boundary.

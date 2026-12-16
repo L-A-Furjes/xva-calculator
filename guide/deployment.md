@@ -12,10 +12,26 @@ source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 python -m pip check
+python -I -c "import xva_core.engine, xva_app.views"
 streamlit run xva_app/app.py
 ```
 
-Open [localhost on port 8501](http://localhost:8501). The app starts headless, so a separate window may not open. Stop it with Ctrl+C. On Windows PowerShell, create the environment with `py -3.11 -m venv .venv` and activate it with `.venv\Scripts\Activate.ps1`. For active development also install `python -m pip install -e ".[ui,dev,benchmark]"` so imports from the installed package reflect local edits.
+Open [localhost on port 8501](http://localhost:8501). The app starts headless, so a separate window may not open. Stop it with Ctrl+C. On Windows PowerShell, create the environment with `py -3.11 -m venv .venv` and activate it with `.venv\Scripts\Activate.ps1`. The standard install builds a wheel from this checkout. Repeat `python -m pip install -r requirements.txt` after modifying the package.
+
+### Check the environment independently
+
+Run `python -I -c "import xva_core.engine, xva_app.views"` before launching. This checks package discovery without resolving imports through the current working directory. Running a test suite from the source directory can mask a missing installation.
+
+During active development, `python -m pip install -e ".[ui,dev,benchmark]"` is optional. On one macOS installation the editable package stopped loading after its `.pth` file was marked hidden. CPython reported `Skipping hidden .pth file` in verbose mode. If an editable install fails the isolated check, restore a standard install in the same environment and test it again.
+
+```sh
+python -m pip install --force-reinstall --no-deps .
+python -m pip check
+python -I -c "import xva_core.engine, xva_app.views"
+streamlit run xva_app/app.py
+```
+
+This repair assumes that the runtime dependencies have already been installed. For a fresh environment use the full installation above.
 
 [requirements.txt](../requirements.txt) installs the local project with UI support and pins the direct runtime libraries. [pyproject.toml](../pyproject.toml) defines package metadata, version bounds, static assets and separate test and browser extras. There is no QuantLib, browser or Excel installation requirement at runtime. Runtime pins do not freeze every transitive wheel.
 

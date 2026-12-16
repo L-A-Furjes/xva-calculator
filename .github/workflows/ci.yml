@@ -41,11 +41,13 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           python -m pip check
+          python -I -c "import xva_core.engine, xva_app.views"
           python examples/run_demo.py
       - name: Install validation dependencies
         run: |
-          python -m pip install -e ".[ui,dev,benchmark]"
+          python -m pip install ".[ui,dev,benchmark]"
           python -m pip check
+          python -I -c "import xva_core.engine, xva_app.views"
       - name: Check style and types
         run: |
           python -m ruff format --check .
@@ -58,6 +60,7 @@ jobs:
       - name: Check all pages in Chromium
         if: matrix.python-version == '3.11'
         run: |
-          python -m pip install -e ".[ui,browser]"
+          python -m pip install ".[ui,browser]"
+          python -I -c "import xva_core.engine, xva_app.views"
           python -m playwright install --with-deps chromium
           python examples/check_browser.py --exercise
