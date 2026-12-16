@@ -2,11 +2,11 @@
 
 All values are in USD from the bank's perspective. A positive clean mark is a receivable. **CVA, FVA, MVA and KVA enter with negative signs. DVA enters with a positive sign.** A positive *change* to any signed adjustment improves the bank's value.
 
-$$
+```math
 V_{\mathrm{credit}}=V_{\mathrm{clean}}+\mathrm{CVA}+\mathrm{DVA},
 \qquad
 V_{\mathrm{adjusted}}=V_{\mathrm{credit}}+\mathrm{FVA}+\mathrm{MVA}+\mathrm{KVA}.
-$$
+```
 
 The first line of reasoning is a bilateral default valuation with a clean close-out. The second adds explicit internal transfer charges. A desk would have to agree how these costs enter its quotes, financial statements and limits. A market exit price cannot be inferred from these assumptions alone.
 
@@ -22,7 +22,7 @@ Let $V_j(t)$ be the ex-cash clean mark of position $j$ and $V_s(t)=\sum_{j\in s}
 
 Here $x^+=\max(x,0)$. For the negative side use positive magnitudes of the opposite exposures and then attach a minus sign to the displayed ENE. Two sets under the same name can default together without offsetting each other. FX and rates offset only inside the same legal set.
 
-For a portfolio path total $X^+=\sum_s X_s^+$ the chart calls $\mathbb E[X^+(t)]$ **EPE at time t**, also called positive EE. Its companion is $\mathrm{ENE}(t)=-\mathbb E[\sum_s X_s^-(t)]\le0$. Their sum is the signed residual expectation. The chart convention distinguishes this term structure from **average EPE**, which approximates $T^{-1}\int_0^T\mathrm{EPE}(u)\,du$ with one point per interval over the joint comparison horizon. These are economic measures under the pricing distribution. There is no regulatory effective EE calculation here.
+For a portfolio path total $X^+=\sum_s X_s^+$ the chart calls $\mathbb E[X^+(t)]$ **EPE at time t**, also called positive EE. Its companion is $\mathrm{ENE}(t)=-\mathbb E[\sum_s X_s^-(t)]\le0$. Their sum is the signed residual expectation. The chart convention distinguishes this term structure from **average EPE**, which approximates $`T^{-1}\int_0^T\mathrm{EPE}(u)\,du`$ with one point per interval over the joint comparison horizon. These are economic measures under the pricing distribution. There is no regulatory effective EE calculation here.
 
 PFE is the empirical 95th or 99th percentile of the **sum on each path** at a report date, using linear interpolation between adjacent order statistics. Peak PFE is the maximum of those date-wise quantiles. It can miss excursions between observations. It differs from both a quantile of pathwise maxima and the PFE add-on in [SA-CCR](capital.md). A difference of peaks can compare different dates.
 
@@ -42,9 +42,9 @@ Netting cannot increase the sum of positive parts for the same marks. A CSA comp
 
 The [collateral ledger](../xva_core/engine/collateral.py) uses a 250-business-day year, two-way USD cash VM, a symmetric threshold $H$ and minimum transfer amount $M$. A positive balance $C$ means cash held. At a settled call the target is
 
-$$
-C^*(t)=\operatorname{sign}(V_s(t))(|V_s(t)|-H)^+.
-$$
+```math
+C^*(t)=\mathrm{sign}(V_s(t))(|V_s(t)|-H)^+.
+```
 
 Before the next call accrue the previous balance at the USD money-market rate. With path discount account $D(t)$, its current amount is $C(t_{\mathrm{last}})D(t_{\mathrm{last}})/D(t)$. Transfer the **full difference** only when $|C^*-C_{\mathrm{accrued}}|\ge M$. A sub-cent tolerance treats numerical ties consistently. The first call settles against the analytical initial mark. VM is released after final settlement. For a nonzero MTA every intervening call matters. With zero MTA the most recent call suffices.
 
@@ -52,18 +52,18 @@ For example, with $V=1.20$ million, $H=0.25$ million, $M=0.10$ million and an ac
 
 The economic MPOR input is a **post-default** close-out lag. Stale VM from time since the last call adds a separate gap. No more calls occur after default. For $u=\min(t+L/250,T_s)$ value the following at default, under the risk-free replacement convention.
 
-$$
-R_s(t)=\frac{D(u)V_s(u)+\sum_{t<v\le u}D(v)\,\mathrm{CF}_s(v)}{D(t)} .
-$$
+```math
+R_s(t)=\frac{D(u)V_s(u)+\sum_{t\lt v\le u}D(v)\,\mathrm{CF}_s(v)}{D(t)} .
+```
 
 The default-time mark is ex-cash. A coupon or FX settlement strictly after default, including one at close, is owed and enters the unpaid ledger once. This use of later realised states is confined to the loss during close-out. A clean mark at $t$ can never use later realisations. With zero lag or unsecured trading, $R_s=V_s(t)$.
 
 Both parties post the same fixed segregated IM $I_s$ until final maturity. Only the defaulting party's deposit protects the survivor. There is no reuse of IM, dynamic SIMM, separate independent amount, transfer delay, haircuts, disputes, excess-IM investment spread or optimisation across currencies.
 
-$$
+```math
 X_s^+(t)=[R_s(t)-C_s(t)-I_s]^+,\qquad
 X_s^-(t)=[-R_s(t)+C_s(t)-I_s]^+ .
-$$
+```
 
 The two nonnegative loss magnitudes serve different defaults. The bank's own posted IM does not cancel the protection of the counterparty's IM. The value in the funding desk before default is different again.
 
@@ -73,10 +73,10 @@ The [credit bootstrap](market.md) produces deterministic piecewise-constant haza
 
 On interval $[t_i,t_{i+1}]$ let $h_c,h_b$ be its client and bank intensities, $S_c,S_b$ their survival probabilities at the left endpoint and $\delta_i$ the interval width. Include every credit knot. With $h=h_c+h_b$ define
 
-$$
+```math
 L_i=S_cS_b\frac{1-e^{-h\delta_i}}{h},\qquad
 p_{c,i}=h_cL_i,\qquad p_{b,i}=h_bL_i.
-$$
+```
 
 At zero combined intensity the continuous limit is $L_i=S_cS_b\delta_i$. The [implementation](../xva_core/engine/credit.py) uses a stable exponential ratio. $L_i$ measures expected time alive during the interval and $p_{c,i}+p_{b,i}$ equals the joint survival drop. Charging both marginal default distributions in full would allow a second default after termination. See [Brigo, Buescu and Morini on first-to-default timing](https://arxiv.org/abs/1106.3496).
 
@@ -88,10 +88,10 @@ Without margin $m_i$ is the midpoint. Under margin its place in the call cycle m
 
 For a single set with recoveries $R_c$ and $R_b$,
 
-$$
+```math
 \mathrm{CVA}=-(1-R_c)\sum_i p_{c,i}\langle X_s^+\rangle_i,\qquad
 \mathrm{DVA}=+(1-R_b)\sum_i p_{b,i}\langle X_s^-\rangle_i.
-$$
+```
 
 Client spreads, recovery, rate and FX risk, concentration and CSA terms drive CVA. DVA prices the own-default leg on negative cash flows. An improvement in DVA is not a cash hedge. A spread shock on either obligor can move *both* terms through the survival race.
 
@@ -99,21 +99,21 @@ Client spreads, recovery, rate and FX risk, concentration and CSA terms drive CV
 
 Use annual spreads $f$ for pure treasury liquidity and $f_I$ for posted IM. Denote the capital ratio by $k$, the hurdle by $r_K$, and the deterministic projected exposure proxy by $A_s(t)$.
 
-$$
+```math
 \begin{aligned}
 \mathrm{FVA}&=-f\sum_i L_i\langle(V_s-C_s)^+\rangle_i,\\
 \mathrm{MVA}&=-f_I\sum_i L_i P_d(0,m_i)I_s(m_i),\\
 \mathrm{KVA}&=-kr_K\sum_i L_i P_d(0,m_i)A_s(m_i).
 \end{aligned}
-$$
+```
 
 * **FVA** is a one-sided carry charge on current positive unsecured funding. VM is reusable under these assumptions. There is no own-credit component in $f$, spread benefit on surplus cash, funding netting across sets or recursive funding of the adjustments. A treasury quote embedding the bank's default spread could double count DVA.
 * **MVA** funds posted segregated IM only. Funding before default uses the current mark, so neither the close-out gap nor posted IM is charged twice. Here MVA depends on the IM amount, its lifetime, discount, joint survival and dedicated funding spread.
-* **KVA** is a charge on an illustrative capital commitment. It allocates today's [SA-CCR EAD](capital.md) across groups sharing product, currency, start and payment schedule. For each group $g$, set $w_g=\max(\mathrm{SF}_g|\sum_{j\in g}D^{\mathrm{eff}}_j|,\sum_{j\in g}V_j(0))$. Here $D^{\mathrm{eff}}$ denotes signed supervisory effective notional. Keep the contractual maturity factors even if the EAD cap binds. Aggregate matching obligations before taking absolute amounts. Then
+* **KVA** is a charge on an illustrative capital commitment. It allocates today's [SA-CCR EAD](capital.md) across groups sharing product, currency, start and payment schedule. For each group $g$, set $`w_g=\max(\mathrm{SF}_g|\sum_{j\in g}D^{\mathrm{eff}}_j|,\sum_{j\in g}V_j(0))`$. Here $D^{\mathrm{eff}}$ denotes signed supervisory effective notional. Keep the contractual maturity factors even if the EAD cap binds. Aggregate matching obligations before taking absolute amounts. Then
 
-$$
+```math
 A_s(t)=\mathrm{EAD}_s(0)\frac{\sum_g w_g(1-t/T_g)^+}{\sum_g w_g}.
-$$
+```
 
 A zero EAD gives zero allocation. This [linear run-off](../xva_core/engine/runoff.py) recognises different horizons, preserves an offsetting pair and retains a positive residual fixed receipt. There is no future Basel revaluation, counterparty risk weight, CVA capital, economic loss simulation or capital funding relief. The ratio and hurdle are assumptions. They should be specified by the institution for its own purposes.
 
@@ -130,7 +130,7 @@ For portfolio $B$ and ticket $q$, let $X$ be the signed sum of the five adjustme
 | Shared-set effect | $\Delta X-X(q)$ | Includes netting, VM, fixed IM, funding and capital |
 | Unsecured CVA netting benefit | $\Delta\mathrm{CVA}_u-\mathrm{CVA}_u(q)$ | Isolates offsets without collateral |
 | Adjusted ticket PV | $V_q(0)+\Delta X$ | Value at the entered strike |
-| Leave-one-out contribution | $X(B)-X(B\setminus\{q\})$ | Reversal of adding an existing trade, generally non-additive |
+| Leave-one-out contribution | $`X(B)-X(B\setminus\{q\})`$ | Reversal of adding an existing trade, generally non-additive |
 
 For $s=+1$ the bank pays fixed or buys EUR. For $s=-1$ it receives fixed or sells EUR. Define $U$ as the positive USD annuity including notional, or the EUR amount times the USD discount factor for FX. Clean value is $sU(K_{\mathrm{par}}-K)$. The [quote conversion](model.md#translating-a-usd-adjustment-into-a-quote) uses $\mathrm{PV01}=10^{-4}U$ and frozen shift $s\Delta X/\mathrm{PV01}$ in bp or pips. This PV01 is the magnitude of the **coupon or outright** sensitivity. A market IR01 bumps curve quotes. A swaption quotes a premium in bp of notional. The bank pays at most the adjusted value of an option it buys and asks at least that amount for one it sells.
 
@@ -156,10 +156,10 @@ Full revaluation applies to changes in market paths. Under independence, pure cr
 
 The [wrong-way diagnostic](../xva_core/diagnostics.py) tilts only client CVA. At each **left** endpoint the driver is the sum over that name's sets of $[V_s-C_s-I_s]^+$. Use information available then, before any future MPOR loss. Standardise across scenarios and clip at ±3. With current path survival $Q_{i,p}$, solve for $a_i$ so that
 
-$$
+```math
 \lambda_{i,p}\delta_i=a_i\exp(\beta z_{i,p}),\qquad
 \frac1N\sum_p Q_{i,p}\exp(-\lambda_{i,p}\delta_i)=S_c(t_{i+1}).
-$$
+```
 
 If the driver has negligible variance, retain the deterministic intensity. Weight discounted losses by pathwise client-first probabilities, keeping the bank independent. This preserves unconditional survival on the simulation grid. It does not refit stochastic discounted CDS premiums. The exposure loading is a user stress parameter, with no estimation from default history. See [Hull and White on wrong-way risk](https://ideas.repec.org/a/taf/ufajxx/v68y2012i5p58-69.html) for the modelling problem.
 

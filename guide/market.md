@@ -67,9 +67,9 @@ The source's EUR normal grid refers to IBOR projection and discounting. Loading 
 
 Let $D(T)=P(0,T)$, $D(0)=1$. Under immediate start, no payment lag and the same projection and discount curve, the floating leg telescopes to $1-D(T)$. The annual fixed leg has a final short stub when needed. For each par quote $K_T$, solve
 
-$$
+```math
 K_T \sum_{i=1}^{n} \delta_i D(T_i) = 1-D(T).
-$$
+```
 
 Interpolate linearly in $\log D$. A missing annual coupon between two quoted maturities depends on the segment currently being solved. The scalar [Brent solve](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.brentq.html) therefore fits a constant instantaneous forward on each new interval while keeping earlier nodes fixed. The search bracket is −1 to +1 per year. Negative rates and discount factors above one are allowed. The final forward extends flat beyond the last quote. A long extrapolated trade inherits that assumption.
 
@@ -79,22 +79,22 @@ Continuous zero and interval forward rates are $-\log D(T)/T$ and $\log[D(u)/D(v
 
 The counterparty and bank each have a USD running par spread strip. The market import tests both with 40% recovery. At valuation the engine recalibrates each name after its spread shift and recovery selection. Multiple names may share one reference quote strip. Do not interpret that as independent observed market data for every name.
 
-Assume a deterministic piecewise-constant hazard $h$, independent of rates, and recovery $R$. Survival is $Q(t)=\exp[-\int_0^t h(u)\,du]$. Each new non-negative hazard fits a zero-upfront spread $s$ by setting the two legs equal,
+Assume a deterministic piecewise-constant hazard $h$, independent of rates, and recovery $R$. Survival is $`Q(t)=\exp[-\int_0^t h(u)\,du]`$. Each new non-negative hazard fits a zero-upfront spread $s$ by setting the two legs equal,
 
-$$
+```math
 (1-R)\int_0^T D(t)Q(t)h(t)\,dt =
 s\left[
 \sum_i \delta_i D(T_i)Q(T_i)
 +\int_0^T (t-T_{\mathrm{prev}})D(t)Q(t)h(t)\,dt
 \right].
-$$
+```
 
 Premium is quarterly in model years with a short final stub. The second premium term accrues from the previous coupon to default. Protection and accrued premium settle at default. To integrate exactly, split at every discount, credit and payment knot. Within each segment of length $\Delta$, let $z=(f+h)\Delta$ where $f$ is the constant forward. The normalized moments are
 
-$$
+```math
 I_0(z)=\frac{1-e^{-z}}{z}, \qquad
 I_1(z)=\frac{1-(1+z)e^{-z}}{z^2}.
-$$
+```
 
 Apply $D(a)Q(a)h\Delta I_0$ to protection before LGD at segment start $a$. The corresponding accrued premium basis is $D(a)Q(a)h\Delta[(a-T_{\mathrm{prev}})I_0+\Delta I_1]$. At zero the moments are 1 and 1/2. For small arguments the implementation uses [exprel](https://docs.scipy.org/doc/scipy/reference/generated/scipy.special.exprel.html) for the zeroth moment and a Taylor expansion for the first.
 
@@ -106,23 +106,23 @@ This is a continuous-time model with simplified quarterly dates. It omits standa
 
 Each currency has a constant mean reversion $a$ and volatility $\sigma$. For a European payer swaption with expiry $E$ and annual underlying payments $T_i$, define the forward par coupon $K$ and annuity $A$,
 
-$$
+```math
 A=\sum_i \delta_i D(T_i), \qquad K=\frac{D(E)-D(T_n)}{A}.
-$$
+```
 
 The underlying starts on exercise. Under the expiry-forward measure, a single standard normal $Z$ drives all bond prices,
 
-$$
+```math
 P(E,T_i)=\frac{D(T_i)}{D(E)} \exp(-v_i Z-v_i^2/2),\qquad
 v_i=\sigma \frac{1-e^{-a(T_i-E)}}{a}\sqrt{\frac{1-e^{-2aE}}{2a}}.
-$$
+```
 
-Put $c_i=K\delta_i+\mathbf{1}_{i=n}$ and $w_i=c_i D(T_i)/D(E)$. At par the weights sum to one. Solve $\sum_i w_i\exp(-v_i z_*-v_i^2/2)=1$ for the common exercise boundary. Integrating the payer payoff over $Z>z_*$ gives the exact model price and its ATM Bachelier inversion,
+Put $`c_i=K\delta_i+\mathbf{1}_{i=n}`$ and $`w_i=c_i D(T_i)/D(E)`$. At par the weights sum to one. Solve $`\sum_i w_i\exp(-v_i z_*-v_i^2/2)=1`$ for the common exercise boundary. Integrating the payer payoff over $`Z\gt z_*`$ gives the exact model price and its ATM Bachelier inversion,
 
-$$
+```math
 V=D(E)\sum_i w_i\left[\Phi(-z_*)-\Phi(-z_*-v_i)\right],
 \qquad \sigma_N=\frac{V\sqrt{2\pi}}{A\sqrt{E}}.
-$$
+```
 
 This one-dimensional boundary is equivalent to the Jamshidian approach for the standard positive-coupon case. See Marc Henrard, [Hull–White One Factor Model, section 6](https://quant.opengamma.io/Hull-White-One-Factor-Model-OpenGamma.pdf).
 
@@ -145,16 +145,16 @@ The model keeps one **spot volatility** per interval between quoted expiries and
 
 The spot volatility differs from the Black volatility of a forward because rates are random too. With fixed rate dynamics and correlations, the instantaneous forward loadings on the three Brownian motions at time $u$ are
 
-$$
+```math
 \ell(u,T)=(\sigma_d B_{a_d}(T-u),-\sigma_e B_{a_e}(T-u),\sigma_x(u)).
-$$
+```
 
 This follows from the [forward FX dynamics of Grzelak and Oosterlee](https://ir.cwi.nl/pub/18789/18789D.pdf#page=8). If $R$ denotes the Brownian correlation matrix, the total Black variance for expiry $T_i$ is
 
-$$
+```math
 q_i^2T_i=\int_0^{T_i} \ell(u,T_i) R \ell(u,T_i)^\top \,du
        =x_i^2\,\delta_i+2c_i x_i+V_i,\qquad \delta_i=T_i-T_{i-1}.
-$$
+```
 
 Here $x_i$ is the unknown level on $(T_{i-1},T_i]$, $c_i$ is the covariance of that interval with the two rates and $V_i$ collects the rate variance and the earlier levels. The [bootstrap](../xva_core/pricing/fx_vol.py) takes the larger root of this quadratic. If the quoted variance is below what the model can reach, it keeps the closest level and the FX page shows the remaining gap. The last level extends beyond the last quote.
 
@@ -176,9 +176,9 @@ Historical changes measure the physical sample. Risk-neutral calibration uses in
 
 The calculation aligns all three series on shared weekdays before differencing, excludes weekends and leaves gaps unfilled. At least five common observations are required. For each of $n$ changes $x_i=(\Delta r_{USD},\Delta r_{EUR},\Delta\log S)$ spanning $d_i$ weekdays, estimate drift $\mu=\sum x_i/\sum d_i$ and innovations $u_i=(x_i-d_i\mu)/\sqrt{d_i}$. The annualized covariance is
 
-$$
+```math
 \widehat\Sigma=\frac{250}{n-1}\sum_{i=1}^{n} u_i u_i^\top.
-$$
+```
 
 Regular daily data give the usual sample covariance times 250. Volatilities are the square roots of its diagonal. The three off-diagonal correlations share a common observation window. A series with no measurable variation cannot supply a correlation and blocks the estimate. The reader flags samples shorter than 250 changes, unmatched observations, excluded weekends, weekday gaps and nearly singular correlation matrices. This approximation ignores market holidays, asynchronous closes, mean reversion and volatility clustering.
 
